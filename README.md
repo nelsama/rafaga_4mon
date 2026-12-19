@@ -1,0 +1,130 @@
+# Ráfaga
+
+Shooter vertical de pasos fijos al estilo Galaga, escrito **íntegramente en ensamblador 6502 (ca65)**
+para un computador retro sobre FPGA (Sipeed Tang Nano 9K): CPU 6502 a 3,375 MHz, vídeo de tiles y
+sprites a 320×240 / 60 Hz y chip de sonido SID 6581. Todo el arte, la música y los efectos son
+propios y se generan con herramientas en Python: no hay recursos externos.
+
+Por NELSOFT.
+
+## Qué tiene
+
+- **Formación de 40 enemigos** (10×5) que «respira», con tres tipos: interceptor, escolta y comandante.
+- **Escuadrones de entrada** con trayectorias en curva, picadas con persecución y regreso a la formación.
+- **Rayo tractor** del comandante: captura la nave, y si se rescata se obtiene la **nave doble**.
+- **Etapas de desafío** (cada cuatro etapas): enemigos que cruzan sin disparar y puntaje por aciertos.
+- **Dificultad progresiva**: más enemigos en vuelo, balas más rápidas y mayor cadencia de disparo.
+- **Nave del jugador en 3D** (modelo de caras con luz), con **alabeo** al moverse a un lado u otro.
+- **Barrera**: burbuja que dura unos 4 s y absorbe balas y naves. Se gana una carga por etapa (máx. 3).
+- **Explosiones**: bola de fuego gigante con esquirlas, destellos de pantalla y marcadores de puntos flotantes.
+- **Fondo**: nebulosa con degradado por interrupción de línea y campo de estrellas con paralaje.
+- **Sonido SID**: efectos con filtro y envolventes, y música de título, de etapa y de juego.
+- **Tabla de los 5 mejores puntajes** con iniciales, guardada en la tarjeta SD (`RAFAGA.TOP`).
+- **Modo atracción**: logo, demo con piloto automático y tabla de puntajes, en ciclo.
+
+## Controles
+
+| Control | Acción |
+|---|---|
+| Joystick izquierda / derecha | Mover la nave |
+| Fuego | Disparar (en el título, empieza la partida) |
+| Botón 2 del joystick (o pulsador B de la placa) | Activar la barrera |
+| Arriba / abajo en la pantalla de iniciales | Cambiar la letra |
+
+En el título y durante la demo, cualquiera de los botones empieza la partida.
+
+## Compilar
+
+Se necesitan el toolchain **cc65** y **make**. Desde Git Bash:
+
+```bash
+export PATH="/d/cc65/bin:/d/make/bin:$PATH"
+make
+```
+
+La salida es `output/rafaga.bin` (se carga en `$0800`) junto con `output/rafaga.dbg` y `output/rafaga.map`.
+Los archivos `build/gfx.inc`, `build/paths.inc` y `build/snd.inc` se generan solos con los scripts de `tools/`.
+
+### Opciones de depuración
+
+Se pasan con `EXTRA` (borrar antes `build/*.o`):
+
+```bash
+make EXTRA="-DSTART_STAGE=3 -DSTART_LIVES=5 -DGODMODE -DFORCE_BEAM"
+```
+
+| Opción | Efecto |
+|---|---|
+| `START_STAGE=n` | Empieza en la etapa `n` |
+| `START_LIVES=n` | Empieza con `n` vidas |
+| `GODMODE` | El jugador no recibe daño |
+| `FORCE_BEAM` | Los comandantes usan siempre el rayo tractor |
+| `AUTO_ESC` | Pulsa sola el botón 2 cada 256 fotogramas (el emulador no lo tiene) |
+| `SC_TEST` | Pone un puntaje de prueba al terminar, para probar la tabla de puntajes |
+
+## Probar en el emulador
+
+`tools/emu.py` maneja una instancia propia del emulador (puertos 8091 y 4091, tarjeta SD en `build/`):
+
+```bash
+python tools/emu.py start
+python tools/emu.py run output/rafaga.bin
+python tools/emu.py shot pantalla.png
+```
+
+El emulador es muy útil, pero no es idéntico a la placa. Un caso conocido: el carácter `_` sale vacío
+en el emulador y como un patrón rayado en la FPGA (su fuente de texto es la del C64 y no lo trae igual).
+
+## Subirlo a la placa
+
+El monitor de la placa recibe el programa por UART con XMODEM. `tools/subir.py` lo hace todo:
+manda una `q` (el juego reacciona y vuelve al monitor), transfiere y ejecuta.
+
+```bash
+python tools/subir.py COM5 output/rafaga.bin
+```
+
+Necesita `pyserial` y `xmodem` (`pip install pyserial xmodem`). Con `--no-run` sólo carga el programa.
+
+## Estructura
+
+| Ruta | Contenido |
+|---|---|
+| `src/main.s` | Arranque, estados (título, etapa, juego, fin, resultados, nombre, demo) y bucle principal |
+| `src/enemy.s` | Entradas, picadas, rayo tractor, balas enemigas, colisiones, explosiones, piloto de la demo |
+| `src/player.s` | Nave del jugador, alabeo, disparos y barrera |
+| `src/form.s` | La formación como tiles del fondo y su «respiración» |
+| `src/stars.s`, `src/nebula.s` | Estrellas con paralaje y degradado del fondo |
+| `src/fx.s` | Título animado, explosiones y destellos |
+| `src/sound.s` | Motor de sonido: efectos, música y filtro del SID |
+| `src/hud.s`, `src/record.s` | Marcador y tabla de puntajes en la SD |
+| `src/video.s`, `src/input.s`, `src/hardware.s`, `src/tables.s` | Vídeo, entrada, registros de la placa y tablas |
+| `tools/gfx.py` | Genera todo el arte (naves, explosiones, letras, paletas) |
+| `tools/paths.py` | Genera las trayectorias de entrada y de picada |
+| `tools/snd.py` | Genera las canciones y la tabla de notas |
+| `tools/emu.py`, `tools/subir.py` | Emulador y subida a la placa |
+| `PLAN.md` | Plan de trabajo y estado |
+
+## Cómo está hecho
+
+- **Render híbrido**: los enemigos en formación son tiles del fondo (cada nave son 2×2 tiles), así que
+  los 40 no gastan sprites; las naves que vuelan son sprites de 16×16 formados por cuatro sprites.
+  Los 48 sprites del hardware se reparten entre jugador, balas, naves en vuelo, rayo y efectos.
+- **Orientaciones por rotación**: las naves son polígonos que se giran y se rasterizan con
+  sobremuestreo, así que cada orientación sale limpia sin dibujar poses a mano.
+- **Tablas de scroll por línea**: dan el paralaje de estrellas, la respiración de la formación y el
+  recorte de las bandas de pantalla. Sólo se escriben al empezar el VBLANK.
+- **Sonido**: tres voces. Con música de juego, ésta ocupa una y los efectos usan las otras dos, con
+  prioridades para que el disparo no lo tapen las explosiones.
+- **Persistencia**: la tabla de puntajes usa la ROM API del monitor (MicroFS) y un archivo de 40 bytes
+  con suma de comprobación.
+
+## Memoria
+
+El código va de `$0800` a `$67FF` y las variables de `$6800` a `$7FFF`. La página cero del juego es
+`$28`-`$EF`. La RAM no se borra al arrancar: todo el estado se inicializa en el código.
+
+## Estado
+
+Probado en el emulador y cargado en la placa. Pendientes: bonus de precisión al final de cada etapa,
+ondas de entrada al empezar etapa, parpadeo de estrellas y ajuste fino de dificultad jugando en la placa.
