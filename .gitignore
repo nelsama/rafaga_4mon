@@ -1,0 +1,6 @@
+# generado por make y por las herramientas
+build/
+output/*
+!output/rafaga.bin
+__pycache__/
+*.pyc
