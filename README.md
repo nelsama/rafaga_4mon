@@ -27,11 +27,13 @@ Por NELSOFT.
 | Control | Acción |
 |---|---|
 | Joystick izquierda / derecha | Mover la nave |
-| Fuego | Disparar (en el título, empieza la partida) |
+| Fuego | Disparar (en el título, confirma la opción del menú) |
 | Botón 2 del joystick (o pulsador B de la placa) | Activar la barrera |
 | Arriba / abajo en la pantalla de iniciales | Cambiar la letra |
 
-En el título y durante la demo, cualquiera de los botones empieza la partida.
+El título tiene un menú **JUGAR / SALIR** (se elige con arriba y abajo, y cualquier botón confirma).
+**SALIR** devuelve la placa al monitor con autoarranque: ejecuta lo que indique `BOOT.INI` de la SD.
+Durante la demo, cualquier botón empieza la partida.
 
 ## Compilar
 

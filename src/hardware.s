@@ -24,6 +24,7 @@ LS_LO       = $D81B
 LS_HI       = $D81C
 OAM_COMMIT  = $D81D
 IRQ_CTRL    = $D81E
+SYSFLAGS    = $C004           ; bit 0: 0 = al reiniciar, el monitor ejecuta BOOT.INI
 IRQ_LINE    = $D81F
 IRQ_STAT    = $D820
 VID_FADE    = $D825

@@ -117,7 +117,7 @@ dvy:    .res 4
     cmp #$80
     ror                     ; seno / 16
     clc
-    adc #60
+    adc #46
     sta fd                  ; y de la letra (centro de la onda)
     lda ff
     cmp #$FF

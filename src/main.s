@@ -47,6 +47,7 @@ nm_pend: .res 1             ; posición en la tabla ($FF = no entra)
 nm_i:   .res 1              ; letra que se está eligiendo
 tfase:  .res 1              ; 0 logo, 1 tabla
 tt:     .res 2
+msel:   .res 1              ; opción del menú del título: 0 jugar, 1 salir
 ctr:    .res 1              ; 1 = hay que dejar la banda de la formación sin desplazar
 demo:   .res 1              ; 1 = demo (modo atracción) en marcha
 dm_t:   .res 2
@@ -127,6 +128,7 @@ tabla:
     jsr oam_clear
     jsr fx_titulo_ini
     lda #0
+    sta msel
     sta tfase
     sta tt
     sta tt+1
@@ -551,6 +553,8 @@ tabla:
 ; ------------------------------------------------------------------ estados
 ; Pantalla de título: alterna el logo (8 s) con la tabla de mejores puntajes (8 s).
 .proc fase_tabla
+    lda #0
+    sta msel
     jsr fx_titulo_off
     jsr band_stars
     lda #<t_top
@@ -591,6 +595,8 @@ tabla:
 .endproc
 
 .proc fase_logo
+    lda #0
+    sta msel
     jsr band_stars
     lda #<t_copy
     sta tp
@@ -629,35 +635,102 @@ tabla:
     jsr fase_logo
 @fa:
     inc reloj
-    lda reloj
-    and #32
-    beq @on
-    lda #<t_nada
-    sta tp
-    lda #>t_nada
-    sta tp+1
-    jmp @p
-@on:
-    lda #<t_push
-    sta tp
-    lda #>t_push
-    sta tp+1
-@p: lda #7
-    ldx #15
-    ldy #13
-    jsr put_txt
+    lda joy_new             ; arriba / abajo mueven el cursor
+    and #J_UP|J_DOWN
+    beq @pinta
+    ldx #0
+    and #J_DOWN
+    beq @sel
+    inx
+@sel:
+    cpx msel
+    beq @quieto
+    stx msel
+    lda #FX_MENU
+    jsr snd_play
+@quieto:
+    lda #0                  ; mientras se elige no salta la demo
+    sta tt
+    sta tt+1
+@pinta:
+    jsr pinta_menu
     lda reloj               ; el campo de estrellas alterna calma y salto
     and #$80
     asl
     rol
     sta warp
     lda joy_new
-    and #J_FIRE|J_FIRE2|J_PAUSE  ; cualquier botón
+    and #J_FIRE|J_FIRE2|J_PAUSE  ; cualquier botón confirma
     beq @fin
+    lda msel
+    beq @jugar
+    jmp salir_monitor
+@jugar:
     jsr a_partida
 @fin:
     sta OAM_COMMIT
     jmp bucle
+.endproc
+
+; Las dos opciones del título; la elegida va en ámbar y entre flechas.
+.proc pinta_menu
+    lda #<t_jugar
+    sta tp
+    lda #>t_jugar
+    sta tp+1
+    ldx msel
+    bne @j
+    lda #<t_jugar_s
+    sta tp
+    lda #>t_jugar_s
+    sta tp+1
+    lda #7
+    bne @p1
+@j: lda #0
+@p1:
+    pha                     ; con la tabla en pantalla, una fila más abajo
+    lda tfase
+    clc
+    adc #12
+    tay
+    pla
+    ldx #15
+    jsr put_txt
+    lda #<t_salir
+    sta tp
+    lda #>t_salir
+    sta tp+1
+    lda #0
+    ldx msel
+    beq @p2
+    lda #<t_salir_s
+    sta tp
+    lda #>t_salir_s
+    sta tp+1
+    lda #7
+@p2:
+    pha                     ; con la tabla en pantalla, una fila más abajo
+    lda tfase
+    clc
+    adc #13
+    tay
+    pla
+    ldx #15
+    jmp put_txt
+.endproc
+
+; Devuelve la placa al monitor con autoarranque: ejecuta BOOT.INI (p. ej. el launcher).
+.proc salir_monitor
+    sei
+    lda #0
+    sta IRQ_CTRL            ; sin interrupción de línea
+    jsr snd_init            ; calla el SID
+    jsr vid_init            ; pantalla vacía y sin sprites
+    lda #0
+    sta LS_CTRL             ; sin scroll por línea
+    sta OAM_COMMIT
+    sta SYSFLAGS            ; bit 0 = 0: el monitor hace autoarranque
+    jmp ($FFFC)
 .endproc
 
 .proc e_etapa
@@ -951,8 +1024,10 @@ tabla:
 .endproc
 
 .rodata
-t_push:   .byte "PUSH FIRE",0
-t_nada:   .byte "         ",0
+t_jugar:  .byte "  JUGAR  ",0
+t_jugar_s: .byte "> JUGAR <",0
+t_salir:  .byte "  SALIR  ",0
+t_salir_s: .byte "> SALIR <",0
 t_copy:   .byte "(C) NELSOFT",0
 t_stage:  .byte "STAGE",0
 t_over:   .byte "GAME OVER",0
