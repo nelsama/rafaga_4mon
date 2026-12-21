@@ -15,6 +15,15 @@ def leer(t=1.0):
     return s.read(s.in_waiting or 1).decode("latin1", "replace")
 
 
+
+
+def teclear(cmd):
+    """El monitor no tiene cola de recepción: los comandos van carácter a carácter."""
+    for c in cmd + b"\r":
+        s.write(bytes([c]))
+        time.sleep(0.01)
+
+
 s.reset_input_buffer()
 s.write(b"q")                       # el juego (o el lanzador) vuelve al monitor al recibir 'q'
 txt = ""
@@ -23,7 +32,7 @@ while time.time() - t0 < 12 and "FAT32 montado" not in txt:
     txt += leer(0.5)
 print(txt[-200:])
 s.write(b"\r"); print(leer(0.6)[-120:])
-s.write(b"XRECV 0800\r")
+teclear(b"XRECV 0800")
 print(leer(1.0)[-200:])
 s.timeout = 3
 m = XMODEM(lambda n, t=1: s.read(n) or None, lambda d, t=1: s.write(d))
@@ -32,6 +41,7 @@ with open(archivo, "rb") as f:
 print("XMODEM:", "OK" if ok else "FALLO")
 print(leer(1.0)[-300:])
 if ok and "--no-run" not in sys.argv:
-    s.write(b"R 0800\r")
+    teclear(b"R 0800")
     print(leer(1.0)[-200:])
 s.close()
+sys.exit(0 if ok else 1)
