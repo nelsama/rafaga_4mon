@@ -7,6 +7,8 @@ dibujar a mano 16 poses. Colores: 0 transparente, 1 sombra/contorno, 2 medio,
 3 luz. Uso: gfx.py build/gfx.inc  (con --png DIR vuelca hojas de vista previa).
 """
 import math
+import os
+import jefes
 import random
 import sys
 
@@ -330,9 +332,6 @@ for t, fn in enumerate(tipos):
         for k in range(5):
             g = raster(fn(an), math.radians(22.5 * k))
             hojas[(t, an, k)] = g
-            base = BASE_NAVE + ((t * 2 + an) * 5 + k) * 4
-            for q, c in enumerate(cuadrantes(g)):
-                spr[base + q] = planos(c)
 const("S_NAVE", BASE_NAVE)
 
 # explosiones (6 cuadros x 4): 152-175
@@ -427,11 +426,9 @@ const("S_RAYO", 206)
 
 # --- fondo ----------------------------------------------------------------
 # 128-139: formación en pantalla (tipo*4+q), se refrescan con FORM_A/FORM_B
-FORM_SRC = [[], []]
 for an in range(2):
     for t in range(3):
         for q, c in enumerate(cuadrantes(hojas[(t, an, 0)])):
-            FORM_SRC[an] += planos(c)
             if an == 0:
                 bg[128 + t * 4 + q] = planos(c)
 const("T_FORM", 128)
@@ -441,10 +438,6 @@ for q, c in enumerate(cuadrantes(raster(jugador(0), 0.0))):
 const("T_VIDA", 140)
 bg[152] = planos([[0] * 8 for _ in range(8)])
 const("T_VACIO", 152)
-for f in range(6):
-    for q, c in enumerate(cuadrantes(explosion(f))):
-        bg[176 + f * 4 + q] = planos(c)
-const("T_EXP", 176)
 r2 = random.Random(31)
 for k in range(16):
     g8 = [[0] * 8 for _ in range(8)]
@@ -457,8 +450,8 @@ const("T_ESTR", 160)
 for yo in range(8):
     g8 = [[0] * 8 for _ in range(8)]
     g8[yo][3] = 2
-    bg[200 + yo] = planos(g8)
-const("T_CAE", 200)
+    bg[144 + yo] = planos(g8)
+const("T_CAE", 144)
 
 # --- paletas (RGB444) -----------------------------------------------------
 def rgb(h):
@@ -553,6 +546,142 @@ for i in range(NCIELO):
     CIELO.append((4 + i * 8, (_q[1] << 4) | _q[2], _q[0]))
 
 
+# ------------------------------------------------------- segunda flota ----
+def zangano(flap):
+    a = 0.0 if flap == 0 else 0.20
+    pua = [(0.24, 0.2), (0.80 - a, 0.95), (0.72 - a, 0.20), (0.50, -0.20)]
+    cola = simetrica([(0.0, -0.20), (0.62, -0.62 - a * 0.5), (0.34, -0.86), (0.0, -0.55)])
+    cuerpo = simetrica([(0.0, 0.55), (0.46, 0.0), (0.0, -0.66)])
+    ojo = simetrica([(0.0, 0.26), (0.18, 0.0), (0.0, -0.26)])
+    return [(1, pua), (1, [(-x, y) for x, y in pua]), (1, cola), (2, cuerpo), (3, ojo)]
+
+
+def manta(flap):
+    a = 0.0 if flap == 0 else 0.24
+    ala = simetrica([(0.0, 0.62), (0.45, 0.36), (0.98, -0.30 + a), (0.60, -0.28), (0.30, -0.50), (0.0, -0.40)])
+    lomo = simetrica([(0.0, 0.66), (0.24, 0.10), (0.14, -0.42), (0.0, -0.96)])
+    luz = [(0.20, 0.30), (0.58, 0.02 + a * 0.5), (0.26, 0.00)]
+    return [(1, ala), (2, lomo), (3, luz), (3, [(-x, y) for x, y in luz])]
+
+
+def arana(flap):
+    a = 0.0 if flap == 0 else 0.16
+    pata1 = [(0.3, 0.3), (0.96, 0.62 - a), (0.86, 0.96 - a), (0.70, 0.66 - a), (0.24, 0.56)]
+    pata2 = [(0.3, -0.2), (0.98, -0.62 + a), (0.82, -0.94 + a), (0.70, -0.62 + a), (0.2, -0.5)]
+    cabeza = simetrica([(0.0, 0.86), (0.40, 0.62), (0.58, 0.06), (0.42, -0.56), (0.0, -0.74)])
+    cara = simetrica([(0.0, 0.56), (0.30, 0.34), (0.36, -0.10), (0.0, -0.44)])
+    ojo = [(0.08, 0.30), (0.30, 0.16), (0.26, -0.04), (0.06, 0.08)]
+    patas = [(1, p) for p in (pata1, pata2)] + [(1, [(-x, y) for x, y in p]) for p in (pata1, pata2)]
+    return patas + [(1, cabeza), (2, cara), (3, ojo), (3, [(-x, y) for x, y in ojo])]
+
+
+def flota(tipos_):
+    """120 patrones de sprite (tres tipos, dos aleteos, cinco giros) y la formación (2 cuadros)."""
+    pats, form = [], [[], []]
+    for t, fn in enumerate(tipos_):
+        for an in range(2):
+            for k in range(5):
+                g = raster(fn(an), math.radians(22.5 * k))
+                for c in cuadrantes(g):
+                    pats += planos(c)
+    for an in range(2):
+        for t, fn in enumerate(tipos_):
+            for c in cuadrantes(raster(fn(an), 0.0)):
+                form[an] += planos(c)
+    return pats, form
+
+
+FLOTA_A = flota([interceptor, escolta, comandante])
+FLOTA_B = flota([zangano, manta, arana])
+
+# --- rocas (4 cuadros): en los huecos 28-31, 186-189, 246-249 y 250-253 ------
+_rr = random.Random(5)
+ROCA = []
+for i in range(11):
+    an = 2 * math.pi * i / 11
+    rad = 0.72 + 0.26 * _rr.random()
+    ROCA.append((math.cos(an) * rad, math.sin(an) * rad))
+CRATERES = [[(-0.35, -0.30), (-0.05, -0.38), (0.02, -0.08), (-0.30, -0.02)],
+            [(0.20, 0.15), (0.46, 0.12), (0.42, 0.40), (0.22, 0.38)]]
+LUZ_R = [(-0.62, -0.20), (-0.30, -0.66), (0.20, -0.60), (-0.10, -0.40), (-0.45, -0.25)]
+for fr, base in enumerate((28, 186, 246, 250)):
+    g = raster([(1, ROCA), (2, LUZ_R), (2, CRATERES[0]), (2, CRATERES[1])], math.radians(90 * fr + 11 * fr))
+    for q, c in enumerate(cuadrantes(g)):
+        spr[base + q] = planos(c)
+const("S_ROCA", 28)
+
+# --- cápsulas (12-15): P potencia, S barrera, B bomba, 1 vida -------------
+for k, filas in enumerate((
+        (".3333...", ".3...3..", ".3...3..", ".3333...", ".3......", ".3......"),
+        ("..3333..", ".3......", "..333...", ".....3..", ".....3..", ".3333..."),
+        (".3333...", ".3...3..", ".3333...", ".3...3..", ".3...3..", ".3333..."),
+        ("...33...", "..333...", "...33...", "...33...", "...33...", ".333333."))):
+    g8 = [[2] * 8 for _ in range(8)]
+    for j, fila in enumerate(filas):
+        for i, ch in enumerate(fila):
+            if ch == "3":
+                g8[j + 1][i + 1 if i < 7 else i] = 3
+    for i, j in ((0, 0), (7, 0), (0, 7), (7, 7)):
+        g8[j][i] = 0
+    for i in range(1, 7):
+        g8[0][i] = g8[7][i] = 1
+        g8[i][0] = g8[i][7] = 1
+    spr[12 + k] = planos(g8)
+const("S_CAPS", 12)
+
+
+def lista_pal(bgp, spp):
+    """Entradas (índice, lo, hi) de unas paletas de fondo y de sprite, acabadas en $FF."""
+    out = []
+    for p, cols in bgp.items():
+        base = p * 4 if p < 4 else 32 + (p - 4) * 4
+        out += [(base + c, int(h, 16)) for c, h in enumerate(cols) if c]
+    for p, cols in spp.items():
+        base = 16 + p * 4 if p < 4 else 48 + (p - 4) * 4
+        out += [(base + c, int(h, 16)) for c, h in enumerate(cols) if c]
+    return out
+
+
+_A = [["000", "611", "E52", "FC4"], ["000", "136", "3BF", "CFF"], ["000", "142", "3D6", "FE6"], ["000", "513", "C3B", "FAF"]]
+_B = [["000", "315", "93E", "EBF"], ["000", "231", "8C2", "EF8"], ["000", "144", "2BB", "DFF"], ["000", "620", "E81", "FE9"]]
+PAL_FLOTA = [lista_pal({1: p[0], 2: p[1], 4: p[2], 5: p[3]}, {1: p[0], 2: p[1], 3: p[2], 4: p[3]}) for p in (_A, _B)]
+def bloque(out, nombre, datos):
+    out.append(".macro %s" % nombre)
+    for i in range(0, len(datos), 16):
+        out.append("  .byte " + ",".join(map(str, datos[i:i + 16])))
+    out.append(".endmacro")
+
+
+def bloque_pal(out, nombre, lista):
+    out.append(".macro %s" % nombre)
+    for e, v in lista:
+        out.append("  .byte %d,$%02X,$%02X" % (e, v & 0xFF, v >> 8))
+    out.append("  .byte $FF")
+    out.append(".endmacro")
+
+
+def archivo_sd(ruta):
+    """Cabecera de 16 ("RFG",2 y la posición de cada jefe), flota B y los seis jefes.
+    Jefe: 24 de paletas, 5 poses de 70 patrones + 70 atributos, largo de los patrones y patrones."""
+    flota_b = bytes(FLOTA_B[0] + FLOTA_B[1][0] + FLOTA_B[1][1])
+    pos, bloques_j = 16 + len(flota_b), []
+    cab = bytearray(b"RFG\x02")
+    for n in range(6):
+        patrones, mapas, cols = jefes.datos(n)
+        assert len(patrones) <= 256
+        d = bytearray(cols)
+        for idx, pals in mapas:
+            d += bytes(idx) + bytes(p | 8 for p in pals)        # bit 3: banco 1
+        pats = bytes(b for t in patrones for b in planos(t))
+        d += bytes([len(pats) & 255, len(pats) >> 8]) + pats
+        cab += bytes([pos & 255, pos >> 8])
+        pos += len(d)
+        bloques_j.append(bytes(d))
+    assert len(cab) == 16
+    os.makedirs("output", exist_ok=True)
+    open(ruta, "wb").write(bytes(cab) + flota_b + b"".join(bloques_j))
+
+
 def main():
     out = list(consts)
     out.append("N_CIELO = %d" % NCIELO)
@@ -573,11 +702,12 @@ def main():
     for i in range(0, 256, 16):
         out.append("  .byte " + ",".join(map(str, SIN[i:i + 16])))
     out.append(".endmacro")
-    for an in range(2):
-        out.append(".macro GFX_FORM_%s" % "AB"[an])
-        for i in range(0, 192, 16):
-            out.append("  .byte " + ",".join(map(str, FORM_SRC[an][i:i + 16])))
-        out.append(".endmacro")
+    bloque(out, "GFX_FLOTA_A", FLOTA_A[0])
+    bloque(out, "GFX_FORM_A0", FLOTA_A[1][0])
+    bloque(out, "GFX_FORM_A1", FLOTA_A[1][1])
+    archivo_sd("output/RAFAGA.GFX")
+    bloque_pal(out, "GFX_PALF_A", PAL_FLOTA[0])
+    bloque_pal(out, "GFX_PALF_B", PAL_FLOTA[1])
     out.append(".macro GFX_PAL")
     for e, v in pal:
         out.append("  .byte %d,$%02X,$%02X" % (e, v & 0xFF, v >> 8))

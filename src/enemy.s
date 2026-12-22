@@ -10,19 +10,29 @@
 .import spr16, x5
 .importzp sx, sy, st, sf, plx
 .import b_on, b_xl, b_xh, b_y, dual
-.import score_ev, snd_play
+.import score_ev, snd_play, score_add
+.import pw_baja, flota, jefe_frame, jefe_bala, gfx_ok
+.export etapa_tipo, eb_max, bspd, en_bomba, apunta_px, bala_nueva, bala_pos, explota_px, secuaz
 .export en_init, en_frame, en_draw, eb_limpia, en_bot
 .import esc_t, fx_activo
 .export cap_st, cap_draw_hide, hit_kind, bm_cx
 .export en_vivos, en_stage, hit_player, en_nuevo, en_chal, ch_hits, en_cfg
 
-NE      = 7                 ; naves en vuelo a la vez
+NE      = 6                 ; naves en vuelo a la vez
 ES_FREE = 0
 ES_ENTER = 1
 ES_HOME = 2
 ES_DIVE = 3
 ES_BEAM = 5                 ; comandante con rayo tractor
 ES_EXPL = 4
+ES_ROCK = 6                 ; asteroide
+NB      = 7                 ; disparos del jugador (player.s)
+; tipos de etapa
+TE_NORM  = 0
+TE_JEFE  = 1
+TE_BONUS = 2
+TE_METEO = 3
+METEOROS = 28
 SPR_NAVE0 = 12              ; sprites 12-43
 
 .zeropage
@@ -73,6 +83,8 @@ fcd:      .res 1            ; frames entre disparos de una misma nave
 fmask:    .res 1            ; máscara de azar del disparo (menor = más disparos)
 mxd:      .res 1            ; naves en vuelo a la vez como máximo
 bspd:     .res 1            ; velocidad de los disparos enemigos
+atk_iv:   .res 1            ; frames entre picadas
+fase:     .res 1            ; 0-4: cada 4 etapas sube la dificultad
 tgx:      .res 2
 bq:       .res 1
 pw_b:     .res 1            ; ancho de la zona de impacto (14 o 30)
@@ -104,6 +116,14 @@ pp_t:     .res 1            ; puntos flotantes: tiempo
 pp_x:     .res 2
 pp_y:     .res 1
 pp_d:     .res 3
+etapa_tipo: .res 1
+suelto:   .res 1            ; 1 = las naves que salen de pantalla no vuelven (bonus y jefe)
+met_n:    .res 1            ; rocas que faltan por salir
+met_t:    .res 1
+bm_i:     .res 1
+bm_c:     .res 1
+bm_f:     .res 1
+pos_t:    .res 2
 .code
 
 .proc en_init
@@ -130,12 +150,9 @@ pp_d:     .res 3
     dex
     bpl @eb
     jsr cap_draw_hide
-    jsr en_cfg
     lda #60
     sta atk_tmr
     sta st_tmr
-    lda #40
-    sta en_vivos
     lda #1
     sta $C05C               ; multiplicador con signo
     ; la formación empieza vacía: se llena al aterrizar
@@ -155,63 +172,99 @@ pp_d:     .res 3
     bpl @k
     dey
     bpl @r
-    rts
+    jmp en_cfg
 .endproc
 
 ;  Dificultad y tipo de etapa según en_stage.
 .proc en_cfg
+    lda en_stage
+    and #7
+    tax
+    lda tipos_etapa,x
+    cmp #TE_JEFE
+    bne @t
+    ldy gfx_ok              ; sin RAFAGA.GFX no hay jefes
+    bne @t
+    lda #TE_NORM
+@t: sta etapa_tipo
+    ldy #3
+    cmp #TE_JEFE
+    bne @e
+    ldy #EBN-1
+@e: sty eb_max
     lda #0
     sta en_chal
-    lda en_stage
-    and #3
-    cmp #3
-    bne @n
-    inc en_chal             ; cada cuarta etapa: bonus
+    sta suelto
+    sta wv_n
+    lda #40
+    sta en_vivos
+    lda etapa_tipo
+    cmp #TE_BONUS
+    bne @nb
+    inc en_chal
+    inc suelto
     lda #0
     sta ch_hits
-@n: lda en_stage
+@nb:
+    cmp #TE_JEFE
+    bne @nj
+    inc suelto
+    lda #40                 ; sin escuadrones
+    sta wv_n
+    lda #1                  ; queda "el jefe"
+    sta en_vivos
+@nj:
+    cmp #TE_METEO
+    bne @n
+    lda #40
+    sta wv_n
+    lda #METEOROS
+    sta en_vivos
+    sta met_n
+    lda #60
+    sta met_t
+@n: ; Dificultad por fases (tablas al final). La primera etapa de cada fase, la que
+    ; sigue al jefe y al bonus, es algo más suave.
+    lda en_stage
     lsr
-    clc
-    adc #3
-    cmp #7
-    bcc @m
-    lda #6
-@m: sta mxd
-    lda en_stage            ; cadencia de disparo: 36 frames menos 3 por etapa (mínimo 16)
-    asl
-    sta t0
-    asl
-    clc
-    adc t0                  ; 6 * etapa ... demasiado: se usa etapa*3 abajo
+    lsr
+    cmp #5
+    bcc @f
+    lda #4
+@f: sta fase
+    tax
+    lda f_mxd,x
+    sta mxd
+    lda f_fcd,x
+    sta fcd
+    lda f_azar,x
+    sta fmask
+    lda f_vel,x
+    sta bspd
+    lda f_iv,x
+    sta atk_iv
+    lda etapa_tipo
+    cmp #TE_JEFE
+    beq @r                  ; el jefe pone sus balas y su velocidad (jefe_ini)
+    lda f_balas,x
+    sta eb_max
     lda en_stage
-    sta t0
-    asl
+    and #3
+    bne @r
+    dec mxd
+    lda fcd
     clc
-    adc t0
-    sta t0
-    lda #36
+    adc #6
+    sta fcd
+    lda bspd
     sec
-    sbc t0
-    cmp #16
-    bcs @c1
-    lda #16
-@c1: sta fcd
-    lda #7                  ; azar: 1 de 8 por frame al principio
-    ldx en_stage
-    cpx #3
-    bcc @c2
-    lda #3                  ; 1 de 4 desde la etapa 4
-@c2: sta fmask
-    lda en_stage
-    asl
-    asl
+    sbc #6
+    sta bspd
+    lda atk_iv
     clc
-    adc #84
-    cmp #128
-    bcc @b
-    lda #128
-@b: sta bspd
-    rts
+    adc #10
+    sta atk_iv
+@r: rts
 .endproc
 
 ; ------------------------------------------------------------------ frame
@@ -221,6 +274,15 @@ pp_d:     .res 3
     beq @p0
     dec pp_t
 @p0: jsr en_oleada
+    lda etapa_tipo
+    cmp #TE_METEO
+    bne @nm
+    jsr met_oleada
+@nm: lda etapa_tipo
+    cmp #TE_JEFE
+    bne @nj
+    jsr jefe_frame
+@nj:
     ldx #0
 @n: stx k
     lda e_st,x
@@ -231,6 +293,8 @@ pp_d:     .res 3
     beq @ho
     cmp #ES_BEAM
     beq @bm
+    cmp #ES_ROCK
+    beq @ro
     jsr en_vuela            ; ENTER y DIVE
     ldx k
     lda e_st,x
@@ -241,6 +305,8 @@ pp_d:     .res 3
     jsr en_dispara
     jmp @sig
 @ho: jsr en_casa
+    jmp @sig
+@ro: jsr roca_vuela
     jmp @sig
 @bm: jsr en_rayo
     jmp @sig
@@ -284,14 +350,10 @@ pp_d:     .res 3
 @n2: sta en_nuevo
     inc en_stage
     jsr en_cfg
-    lda #0
-    sta wv_n
     lda #50
     sta wv_tmr
     lda #90
     sta atk_tmr
-    lda #40
-    sta en_vivos
 @r: rts
 .endproc
 
@@ -591,7 +653,7 @@ pp_d:     .res 3
     bne @fin
     lda e_fin,x
     beq @fin
-    lda en_chal
+    lda suelto
     beq @nc
     lda e_yh,x
     bmi @lib                ; salió por arriba
@@ -912,7 +974,7 @@ pp_d:     .res 3
 
 ; ------------------------------------------------------------- ataques
 .proc en_ataque
-    lda en_chal
+    lda etapa_tipo
     bne @fin
     lda wv_n
     cmp #40
@@ -926,7 +988,7 @@ pp_d:     .res 3
 @fin:
     rts
 @go:
-    lda en_stage            ; a veces, a propósito un comandante (para el rayo)
+    lda fase                ; a veces, a propósito un comandante (para el rayo)
     beq @az
     lda cap_st
     ora dual
@@ -1070,7 +1132,7 @@ pp_d:     .res 3
     lda cap_st
     ora dual
     bne @pic
-    lda en_stage
+    lda fase
     beq @pic
 .ifndef FORCE_BEAM
     jsr rnd
@@ -1095,18 +1157,17 @@ pp_d:     .res 3
     pla
     tax
     jsr form_cell
-    ; siguiente ataque: 60 frames menos 4 por etapa, mínimo 27
-    lda en_stage
-    asl
-    asl
-    sta t0
-    lda #70
-    sec
-    sbc t0
-    cmp #27
-    bcs @iv
-    lda #27
-@iv: sta atk_tmr
+    ; siguiente ataque
+    lda atk_iv
+    sta atk_tmr
+    lda fase                ; desde la fase 2, a veces pican en pareja
+    beq @solo
+    jsr rnd
+    and #3
+    bne @solo
+    lda #9
+    sta atk_tmr
+@solo:
     rts
 .endproc
 
@@ -1271,8 +1332,9 @@ pp_d:     .res 3
 .endproc
 
 ; ------------------------------------------------------------ disparos enemigos
-EBN = 4
+EBN = 8                     ; 4 en juego normal; 8 con jefe (usa los sprites del rayo)
 .bss
+eb_max: .res 1
 eb_on:  .res EBN
 eb_xl:  .res EBN
 eb_xh:  .res EBN
@@ -1300,7 +1362,7 @@ eb_vyh: .res EBN
     and fmask               ; más probabilidad cuanto más avanzada la etapa
     bne @fin
     ; hueco de disparo
-    ldy #EBN-1
+    ldy eb_max
 @h: lda eb_on,y
     beq @pon
     dey
@@ -1308,13 +1370,8 @@ eb_vyh: .res EBN
 @fin:
     rts
 @pon:
-    sty t3
     lda fcd
     sta e_tmr,x
-    ; rumbo hacia el jugador
-    jsr rumbo_jugador
-    sta t0
-    ldy t3
     ; posición = centro de la nave
     clc
     lda e_xl,x
@@ -1330,35 +1387,126 @@ eb_vyh: .res EBN
     lda e_yh,x
     adc #>(8*64)
     sta eb_yh,y
-    ; velocidad 1,4 px/frame = 46 en unidades de 1/32
+    sty t3
+    jsr rumbo_jugador       ; conserva X
+    sta bt_c
+    ldy t3
     stx t2
+    jsr eb_dir
+    lda #FX_EDISP
+    jsr snd_play
+    lda flota
+    beq @r
+    ldy eb_max              ; segunda bala, abierta
+@h2: lda eb_on,y
+    beq @dos
+    dey
+    bpl @h2
+    bmi @r
+@dos:
+    ldx t3
+    lda eb_xl,x
+    sta eb_xl,y
+    lda eb_xh,x
+    sta eb_xh,y
+    lda eb_yl,x
+    sta eb_yl,y
+    lda eb_yh,x
+    sta eb_yh,y
+    lda bt_c
+    clc
+    adc #20
+    sta bt_c
+    jsr eb_dir
+@r: ldx t2
+    rts
+.endproc
+
+; Bala Y con rumbo bt_c: velocidad bspd. Conserva Y.
+.proc eb_dir
+    sty bt_k
     lda bspd
     sta mvs
-    ldy t0
+    ldy bt_c
     lda sin_tab,y
     jsr mul_vel
-    ldy t3
+    ldy bt_k
     lda mr
     sta eb_vxl,y
     lda mr+1
     sta eb_vxh,y
-    lda t0
+    lda bt_c
     clc
     adc #64
     tay
     lda sin_tab,y
     jsr mul_vel
-    ldy t3
+    ldy bt_k
     lda mr
     sta eb_vyl,y
     lda mr+1
     sta eb_vyh,y
     lda #1
     sta eb_on,y
-    lda #FX_EDISP
-    jsr snd_play
-    ldx t2
     rts
+.endproc
+
+; (A = x bajo, X = x alto, Y = y en píxeles) -> pos_t / tgy
+.proc bala_pos
+    sta pos_t
+    stx pos_t+1
+    sty tgy
+    rts
+.endproc
+
+; Bala enemiga con rumbo A desde la posición guardada con bala_pos.
+.proc bala_nueva
+    sta bt_c
+    ldy eb_max
+@h: lda eb_on,y
+    beq @p
+    dey
+    bpl @h
+    rts
+@p: lda pos_t+1             ; x64 = píxel << 6
+    lsr
+    sta t0
+    lda pos_t
+    ror
+    sta t1
+    lsr t0
+    ror t1
+    lda pos_t
+    and #3
+    lsr
+    ror
+    ror
+    sta eb_xl,y
+    lda t1
+    sta eb_xh,y
+    lda tgy
+    lsr
+    lsr
+    sta eb_yh,y
+    lda tgy
+    and #3
+    lsr
+    ror
+    ror
+    sta eb_yl,y
+    jsr eb_dir
+    lda #FX_EDISP
+    jmp snd_play
+.endproc
+
+; (A = dx bajo, X = dx alto, Y = dy > 0) -> A = rumbo.
+.proc apunta_px
+    sta adx
+    stx adx+1
+    sty ady
+    lda #0
+    sta ady+1
+    jmp aim
 .endproc
 
 ; Quita todas las balas enemigas (al cambiar de etapa no deben quedar congeladas).
@@ -1479,6 +1627,8 @@ eb_vyh: .res EBN
     ldx #NE-1
 @n: lda e_st,x
     cmp #ES_DIVE
+    beq @c
+    cmp #ES_ROCK
     beq @c
     cmp #ES_ENTER
     bne @nn
@@ -1736,6 +1886,8 @@ eb_vyh: .res EBN
 @s: lda e_st,x
     cmp #ES_DIVE
     beq @c
+    cmp #ES_ROCK
+    beq @c
     cmp #ES_ENTER
     bne @ns
 @c: lda e_xl,x
@@ -1772,7 +1924,7 @@ eb_vyh: .res EBN
 @hit:
     stx k
     jsr explota_nave
-    dec en_vivos
+    jsr menos_vivo
     jmp @gol
 @ns: dex
     bpl @s
@@ -1792,7 +1944,7 @@ eb_vyh: .res EBN
 
 ; ------------------------------------------------ disparos del jugador
 .proc en_balas_jug
-    ldx #3
+    ldx #NB-1
 @b: lda b_on,x
     bne @a
     jmp @nx
@@ -1807,9 +1959,27 @@ eb_vyh: .res EBN
     sta t1                  ; x px (alto)
     lda b_y,x
     sta t2
-    jmp @cont
-@vj: jmp @vuelo
+    stx t3
+    ldy etapa_tipo
+    cpy #TE_JEFE
+    bne @cont
+    tay                     ; ¿da en el jefe?
+    lda t1
+    pha
+    ldx t0
+    pla
+    jsr jefe_bala
+    ldx t3
+    bcc @nj
+    lda #0
+    sta b_on,x
+    jmp @sig
+@nj:
+    jmp @vuelo
 @cont:
+    jmp @cont2
+@vj: jmp @vuelo
+@cont2:
     ; ¿en la banda de formación (y 48-127)?
     lda t2
     cmp #48
@@ -1882,6 +2052,7 @@ eb_vyh: .res EBN
     ldy t2
     lda row_tipo,y
     jsr popup_form
+    jsr baja_casilla
     jsr rescata_casilla
     ldx t0
     ldy t2
@@ -1889,7 +2060,7 @@ eb_vyh: .res EBN
     ldx t0
     ldy t2
     jsr explota_casilla
-    dec en_vivos
+    jsr menos_vivo
     jmp @sig
 @dano:
     ldx t0
@@ -1907,6 +2078,8 @@ eb_vyh: .res EBN
     cmp #ES_BEAM
     beq @q
     cmp #ES_DIVE
+    beq @q
+    cmp #ES_ROCK
     beq @q
     cmp #ES_HOME
     bne @nvj
@@ -1981,8 +2154,10 @@ eb_vyh: .res EBN
     ldx k
     jsr rescata_nave
     ldx k
+    jsr baja_nave
+    ldx k
     jsr explota_nave
-    dec en_vivos
+    jsr menos_vivo
     jmp @sig
 @nv: dex
     bmi @sig
@@ -1994,6 +2169,271 @@ eb_vyh: .res EBN
     rts
 @loop:
     jmp @b
+.endproc
+
+; Un enemigo menos (con jefe no: la etapa sólo acaba al destruirlo).
+.proc menos_vivo
+    lda etapa_tipo
+    cmp #TE_JEFE
+    beq @r
+    dec en_vivos
+@r: rts
+.endproc
+
+; Posible cápsula donde estaba la casilla (t0 columna, t2 fila).
+.proc baja_casilla
+    lda t2
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc #48
+    tay
+    lda t0
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc #80
+    sec
+    sbc form_dx
+    ldx #0
+    jmp pw_baja
+.endproc
+
+; Posible cápsula donde estaba la nave X.
+.proc baja_nave
+    lda e_yl,x
+    ldy e_yh,x
+    jsr x64px
+    lda t1
+    sta pos_t
+    lda e_xl,x
+    ldy e_xh,x
+    jsr x64px
+    tax
+    lda t1
+    ldy pos_t
+    jmp pw_baja
+.endproc
+
+; --------------------------------------------------------------- asteroides
+.proc met_oleada
+    lda met_n
+    beq @r
+    dec met_t
+    bne @r
+    lda #22
+    sta met_t
+    jsr libre2
+    bcs @r
+    dec met_n
+    jsr rnd                 ; x = 16..270
+    sta t0
+    jsr rnd
+    and #1
+    beq @x
+    lda t0
+    and #15
+    sta t0
+    lda #1
+@x: sta t1                  ; x = t1:t0
+    lda t1                  ; x64 = x << 6
+    lsr
+    sta t2
+    lda t0
+    ror
+    sta t3
+    lsr t2
+    ror t3
+    lda t0
+    and #3
+    lsr
+    ror
+    ror
+    sta e_xl,x
+    lda t3
+    sta e_xh,x
+    lda #0
+    sta e_yl,x
+    lda #8                  ; y = 32
+    sta e_yh,x
+    jsr rnd                 ; rumbo: hacia abajo, algo torcido
+    and #31
+    sec
+    sbc #16
+    sta e_ah,x
+    jsr rnd
+    and #31
+    clc
+    adc #34
+    sta e_spd,x
+    lda #ES_ROCK
+    sta e_st,x
+    lda #0
+    sta e_ty,x
+    sta e_tmr,x
+    lda #2
+    sta e_hp,x
+@r: rts
+.endproc
+
+.proc roca_vuela
+    jsr avanza
+    lda e_st,x
+    jsr oculta
+    bcc @r
+    lda #ES_FREE
+    sta e_st,x
+    jsr menos_vivo
+@r: rts
+.endproc
+
+; ------------------------------------------------------------------- jefe
+; Explosión en (A = x bajo, X = x alto, Y = y).
+.proc explota_px
+    jsr bala_pos
+    jsr libre
+    bcc @ok
+    rts
+@ok:
+    lda #ES_EXPL
+    sta e_st,x
+    lda #0
+    sta e_tmr,x
+    jsr pon_pos
+    lda #FX_BOOM
+    jmp snd_play
+.endproc
+
+; Nave X en la posición guardada con bala_pos.
+.proc pon_pos
+    lda pos_t+1
+    lsr
+    sta t0
+    lda pos_t
+    ror
+    sta t1
+    lsr t0
+    ror t1
+    lda t1
+    sta e_xh,x
+    lda pos_t
+    and #3
+    lsr
+    ror
+    ror
+    sta e_xl,x
+    lda tgy
+    lsr
+    lsr
+    sta e_yh,x
+    lda tgy
+    and #3
+    lsr
+    ror
+    ror
+    sta e_yl,x
+    rts
+.endproc
+
+; Un escolta que sale de (A = x bajo, X = x alto, Y = y) y pica.
+.proc secuaz
+    jsr bala_pos
+    jsr libre2
+    bcc @ok
+    rts
+@ok:
+    stx k
+    jsr pon_pos
+    lda #1
+    sta e_ty,x
+    sta e_hp,x
+    lda #0
+    sta e_ah,x
+    sta e_al,x
+    sta e_seg,x
+    sta e_fin,x
+    sta e_tmr,x
+    jsr rnd
+    and #1
+    sta e_mir,x
+    lda path_ataques+2
+    sta e_pl,x
+    lda path_ataques+3
+    sta e_ph,x
+    lda #ES_DIVE
+    sta e_st,x
+    lda #FX_PICADA
+    jmp snd_play
+.endproc
+
+; ------------------------------------------------------------------- bomba
+; Destruye todo lo que vuela, limpia las balas y quita un golpe a toda la formación.
+.proc en_bomba
+    jsr eb_limpia
+    lda #0
+    sta bm_on
+    ldx #NE-1
+@v: stx bm_i
+    lda e_st,x
+    beq @s
+    cmp #ES_EXPL
+    beq @s
+    stx k
+    jsr rescata_nave
+    ldx bm_i
+    lda #ES_EXPL
+    sta e_st,x
+    lda #0
+    sta e_tmr,x
+    jsr menos_vivo
+@s: ldx bm_i
+    dex
+    bpl @v
+    lda #4
+    sta bm_f
+@f: lda #9
+    sta bm_c
+@c: ldy bm_f
+    lda rowbase,y
+    clc
+    adc bm_c
+    tay
+    lda f_alive,y
+    beq @n
+    sec
+    sbc #1
+    sta f_alive,y
+    bne @pinta
+    lda bm_c
+    sta t0
+    lda bm_f
+    sta t2
+    jsr rescata_casilla
+    ldx bm_c
+    ldy bm_f
+    jsr form_cell
+    ldx bm_c
+    ldy bm_f
+    jsr explota_casilla
+    jsr menos_vivo
+    jmp @n
+@pinta:
+    ldx bm_c
+    ldy bm_f
+    jsr form_cell
+@n: dec bm_c
+    bpl @c
+    dec bm_f
+    bpl @f
+    lda #FX_BOOM
+    jsr snd_play
+    lda #$00
+    ldy #$20                ; 2000 puntos
+    jmp score_add
 .endproc
 
 ; Convierte la nave k en explosión.
@@ -2481,6 +2921,12 @@ eb_vyh: .res EBN
 .proc beam_draw
     lda bm_on
     bne @on
+    lda etapa_tipo
+    cmp #TE_JEFE            ; con jefe llevan balas
+    bne @no
+    rts
+@no:
+    lda #0
     lda #0
     sta bq
 @h: lda bq
@@ -2766,6 +3212,25 @@ eb_vyh: .res EBN
     sta sf
     jmp @dib
 @nave:
+    cmp #ES_ROCK
+    bne @nr
+    txa                     ; gira: 4 cuadros, desfasados por nave
+    asl
+    asl
+    asl
+    clc
+    adc frm
+    lsr
+    lsr
+    lsr
+    and #3
+    tay
+    lda roca_t,y
+    sta st
+    lda #SP_PAL6
+    sta sf
+    jmp @dib
+@nr:
     ; orientación: (ángulo + 8) >> 4
     lda e_ah,x
     clc
@@ -2843,7 +3308,13 @@ eb_vyh: .res EBN
 ;  Balas enemigas: sprites 44-47.
 .proc eb_draw
     ldx #EBN-1
-@l: ldy eb_oam,x
+@l: cpx #4
+    bcc @m
+    lda etapa_tipo          ; sin jefe, los sprites 40-43 son del rayo
+    cmp #TE_JEFE
+    beq @m
+    jmp @r
+@m: ldy eb_oam,x
     lda eb_on,x
     beq @off
     lda eb_xl,x
@@ -2890,16 +3361,26 @@ eb_vyh: .res EBN
 .endproc
 
 .rodata
+; por fase: naves atacando, frames entre disparos de una nave, máscara de azar del
+; disparo, velocidad de bala, frames entre picadas y balas en pantalla - 1
+f_mxd:    .byte  3,  4,  4,  5,  6
+f_fcd:    .byte 36, 28, 22, 18, 16
+f_azar:   .byte  7,  7,  3,  3,  3
+f_vel:    .byte 80, 92,100,112,124
+f_iv:     .byte 80, 62, 52, 42, 32
+f_balas:  .byte  2,  3,  3,  3,  3
 pop_d:    .byte $FF,5,0, $FF,8,0, 1,5,0, 1,0,0, 1,6,0, 4,0,0
 row_tipo: .byte 2, 1, 1, 0, 0
 row_hp:   .byte 2, 1, 1, 1, 1
 rowbase:  .byte 0, 10, 20, 30, 40
 pal_tipo: .byte SP_PAL1, SP_PAL2, SP_PAL3
-eb_oam:   .byte 220, 225, 230, 235
+eb_oam:   .byte 220, 225, 230, 235, 200, 205, 210, 215
 ; tile base de cada (tipo*2 + aleteo): S_NAVE + n*20
 nave_base: .byte S_NAVE, S_NAVE+20, S_NAVE+40, S_NAVE+60, S_NAVE+80, S_NAVE+100
 ; índice de OAM del primer sprite de cada nave: 5 * (12 + 4k)
-oam_nave: .byte 60, 80, 100, 120, 140, 160, 180, 200
+oam_nave: .byte 60, 80, 100, 120, 140, 160
+tipos_etapa: .byte TE_NORM, TE_NORM, TE_JEFE, TE_BONUS, TE_NORM, TE_METEO, TE_JEFE, TE_BONUS
+roca_t:   .byte S_ROCA, 186, 246, 250
 ; orden de entrada (fila<<4 | columna); cada escuadrón son 8
 wv_cola:
     ; 1: comandantes y escoltas de los flancos, por parejas espejadas

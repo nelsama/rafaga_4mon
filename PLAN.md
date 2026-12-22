@@ -102,9 +102,28 @@ antes): empezar en otra etapa, más vidas, no morir por golpes (el rayo sí capt
 forzar que el primer comandante que baja use el rayo tractor. El emulador propio de este
 proyecto usa los puertos 8091/4091 y su propia copia de la SD (`tools/emu.py`).
 
+## Progresión (fases de 4 etapas)
+- Cápsulas y arma máxima: tablas `cuota_f` y `arma_f` (`power.s`). La barrera gratis, sólo con jefe.
+- Enemigos: tablas `f_mxd`, `f_fcd`, `f_azar`, `f_vel`, `f_iv`, `f_balas` (`enemy.s`); la primera etapa
+  de cada fase es algo más suave. Rayo tractor y picadas en pareja, desde la fase 2.
+- Jefes: tablas `vida`, `cad`, `cad2`, `balas`, `vbala`, `escolta` (`boss.s`). El devorador pide dos
+  impactos por punto de vida. Con `AUTOJEFE` (puntería perfecta) duran unos 16, 31, 31, 44, 52 y 61 s.
+- Por ajustar jugando en la placa.
+
 ## Barrera (escudo)
 - Segundo botón (B de la placa, bit 1 de `BOTONES`) = barrera de ~4 s: burbuja de 32x32 en los sprites 4-7,
   absorbe balas y destruye naves que la toquen, y frena el rayo tractor.
 - Se gana una carga al empezar cada etapa (máximo 3); el marcador `SHIELD n` está arriba a la derecha.
 - No se puede activar con la nave doble ni capturada (comparten sprites). Reemplaza a la estela del motor.
 - Prueba en emulador (no tiene botón B): `make EXTRA="-DAUTO_ESC"` pulsa B sola cada 256 frames.
+
+## Variedad (2026-12-22)
+
+Hecho: cápsulas P/S/B/1 (`power.s`), 4 niveles de arma con 7 disparos, segunda flota (`fleet.s`),
+asteroides, ciclo de 8 etapas (`tipos_etapa` en `enemy.s`) y seis jefes (`boss.s`, arte en
+`tools/jefes.py`). Las naves en vuelo bajan de 7 a 6. La flota B y los jefes están en
+`RAFAGA.GFX` (`sdgfx.s`). Cada jefe tiene 5 poses: sus patrones van al banco 1 del fondo (bit 3 del
+atributo) y animar es reescribir 10×7 casillas en el VBLANK. Usa las paletas de fondo 1, 2, 4 y 5.
+Con jefe hay hasta 8 balas enemigas (las de más de 4 usan los sprites 40-43 del rayo).
+Memoria: código `$0800-$75FF`, variables `$7600-$7EFF`.
+La dificultad y el reparto de mejoras están en «Progresión».

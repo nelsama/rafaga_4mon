@@ -50,8 +50,20 @@ def http(path, timeout=5.0):
         return r.read()
 
 
+def sd_escribe(ruta, name, timeout=20.0):
+    """Copia un archivo a la tarjeta SD del emulador."""
+    url = "http://localhost:%d/sdcard/write?name=%s" % (DEBUG_PORT, name)
+    with open(ruta, "rb") as f:
+        req = urllib.request.Request(url, data=f.read(), method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+
 def post_run(bin_path, name=SD_NAME, addr=LOAD_ADDR, timeout=20.0):
     """POST /run: reinicia, escribe el binario en la SD, LOAD y R en un paso."""
+    gfx = os.path.join(os.path.dirname(os.path.abspath(bin_path)), "RAFAGA.GFX")
+    if os.path.exists(gfx):
+        sd_escribe(gfx, "RAFAGA.GFX")
     url = "http://localhost:%d/run?name=%s&addr=%04X" % (DEBUG_PORT, name, addr)
     with open(bin_path, "rb") as f:
         data = f.read()

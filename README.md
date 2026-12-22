@@ -10,12 +10,39 @@ Por NELSOFT.
 ## Qué tiene
 
 - **Formación de 40 enemigos** (10×5) que «respira», con tres tipos: interceptor, escolta y comandante.
+- **Mejoras que se recogen**: cápsulas **P** (arma: simple, doble, triple y triple rápida), **S**
+  (barrera), **B** (bomba) y **1** (vida). Llegan por fases de cuatro etapas:
+
+  | Etapas | Arma máxima | Cápsulas por etapa | Además de P |
+  |---|---|---|---|
+  | 1-4 | doble | 1 | barrera |
+  | 5-8 | triple | 2 | barrera |
+  | 9-12 | triple | 2 | barrera, bomba |
+  | 13 en adelante | triple rápida | 2 | barrera, bomba, vida (rara) |
+
+  Al perder la nave se baja un nivel de arma y la siguiente cápsula permite recuperarlo. En las
+  etapas de desafío no caen cápsulas; acertar a los 40 da una al empezar la etapa siguiente.
+- **Dos flotas** con naves y colores propios: las etapas 1-4 usan la primera y las 5-8 la segunda, que
+  además dispara en abanico. Desde la etapa 2 los enemigos a veces pican en pareja.
+- **Seis jefes** de 80×56 y hasta 8 colores, con barra de vida, en las etapas 3, 7, 11, 15, 19 y 23
+  (después se repiten con la mitad más de vida). Entran asomando desde arriba, se animan, avisan
+  antes de disparar, echan chispas con media vida y se deshacen al morir:
+  | Etapa | Jefe | Cómo pelea |
+  |---|---|---|
+  | 3 | Acorazado | Abanico y cañonazos; es el más suave |
+  | 7 | Cangrejo | Dispara con las pinzas, que hay que romper primero; embiste |
+  | 11 | Ojo abisal | Sólo recibe daño abierto; al abrirse lanza un anillo de balas |
+  | 15 | Serpiente | Ondula, escupe ráfagas, baja y saca algún escolta |
+  | 19 | Reina avispa | Enjambres y aguijonazos |
+  | 23 | Devorador | Tres fases según la vida que le quede |
+- **Campo de asteroides** (etapa 6). El ciclo de 8 etapas es: formación, formación, jefe, desafío,
+  formación, asteroides, jefe y desafío.
 - **Escuadrones de entrada** con trayectorias en curva, picadas con persecución y regreso a la formación.
 - **Rayo tractor** del comandante: captura la nave, y si se rescata se obtiene la **nave doble**.
 - **Etapas de desafío** (cada cuatro etapas): enemigos que cruzan sin disparar y puntaje por aciertos.
 - **Dificultad progresiva**: más enemigos en vuelo, balas más rápidas y mayor cadencia de disparo.
 - **Nave del jugador en 3D** (modelo de caras con luz), con **alabeo** al moverse a un lado u otro.
-- **Barrera**: burbuja que dura unos 4 s y absorbe balas y naves. Se gana una carga por etapa (máx. 3).
+- **Barrera**: burbuja que dura unos 4 s y absorbe balas y naves. Se gana una carga antes de cada jefe y con las cápsulas S (máx. 3).
 - **Explosiones**: bola de fuego gigante con esquirlas, destellos de pantalla y marcadores de puntos flotantes.
 - **Fondo**: nebulosa con degradado por interrupción de línea y campo de estrellas con paralaje.
 - **Sonido SID**: efectos con filtro y envolventes, y música de título, de etapa y de juego.
@@ -58,8 +85,10 @@ make EXTRA="-DSTART_STAGE=3 -DSTART_LIVES=5 -DGODMODE -DFORCE_BEAM"
 | Opción | Efecto |
 |---|---|
 | `START_STAGE=n` | Empieza en la etapa `n` |
+| `START_ARMA=n` | Empieza con el arma en el nivel `n` (0-3) |
 | `START_LIVES=n` | Empieza con `n` vidas |
 | `GODMODE` | El jugador no recibe daño |
+| `AUTOJEFE` | La nave se coloca sola bajo el jefe y dispara (para medir las peleas) |
 | `FORCE_BEAM` | Los comandantes usan siempre el rayo tractor |
 | `AUTO_ESC` | Pulsa sola el botón 2 cada 256 fotogramas (el emulador no lo tiene) |
 | `SC_TEST` | Pone un puntaje de prueba al terminar, para probar la tabla de puntajes |
@@ -95,6 +124,8 @@ Necesita `pyserial` y `xmodem` (`pip install pyserial xmodem`). Con `--no-run` s
 | `src/main.s` | Arranque, estados (título, etapa, juego, fin, resultados, nombre, demo) y bucle principal |
 | `src/enemy.s` | Entradas, picadas, rayo tractor, balas enemigas, colisiones, explosiones, piloto de la demo |
 | `src/player.s` | Nave del jugador, alabeo, disparos y barrera |
+| `src/power.s`, `src/boss.s`, `src/fleet.s`, `src/sdgfx.s` | Cápsulas de mejora, jefes, flotas y lectura de `RAFAGA.GFX` |
+| `tools/jefes.py` | Dibujo de los jefes (`python tools/jefes.py` genera la lámina de `docs/`) |
 | `src/form.s` | La formación como tiles del fondo y su «respiración» |
 | `src/stars.s`, `src/nebula.s` | Estrellas con paralaje y degradado del fondo |
 | `src/fx.s` | Título animado, explosiones y destellos |
@@ -123,7 +154,10 @@ Necesita `pyserial` y `xmodem` (`pip install pyserial xmodem`). Con `--no-run` s
 
 ## Memoria
 
-El código va de `$0800` a `$67FF` y las variables de `$6800` a `$7FFF`. La página cero del juego es
+El código va de `$0800` a `$75FF` y las variables de `$7600` a `$7EFF`.
+
+**Dos archivos:** junto a `RAFAGA.BIN` hay que copiar `output/RAFAGA.GFX` (la segunda flota y los
+jefes) en la misma carpeta de la SD. Sin él el juego funciona, pero sin jefes y con una sola flota. La página cero del juego es
 `$28`-`$EF`. La RAM no se borra al arrancar: todo el estado se inicializa en el código.
 
 ## Estado

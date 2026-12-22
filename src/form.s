@@ -6,6 +6,7 @@
 .importzp band_on
 .import ls_x
 .importzp ls_a, ls_n, ls_vl, ls_vh
+.exportzp form_ptr
 .export form_centra, form_init, form_frame, form_cell, f_alive, form_dx
 .zeropage
 fc:   .res 1
@@ -17,6 +18,7 @@ fl:   .res 1
 fh:   .res 1
 qt:   .res 4
 form_dx: .res 1             ; desplazamiento actual (con signo)
+form_ptr: .res 4            ; los dos cuadros de la flota cargada (fleet.s)
 .bss
 f_alive: .res 50            ; 0 libre; si no, golpes que le quedan
 f_phase: .res 1
@@ -220,19 +222,19 @@ f_tmr:   .res 1
     sta VID_ADDR_LO
     lda #AREA_BG0 | $04
     sta VID_ADDR_HI
-    ldx #0
+    ldy #0
     lda f_anim
     bne @b
-@a: lda form_a,x
+@a: lda (form_ptr),y
     sta VID_INC
-    inx
-    cpx #192
+    iny
+    cpy #192
     bne @a
     rts
-@b: lda form_b,x
+@b: lda (form_ptr+2),y
     sta VID_INC
-    inx
-    cpx #192
+    iny
+    cpy #192
     bne @b
 @f: rts
 .endproc
@@ -248,5 +250,3 @@ rowbase:  .byte 0, 10, 20, 30, 40
 row_hi:   .byte 1, 2, 2, 3, 3
 row_lo:   .byte 128, 0, 128, 0, 128
 sin_tab:  GFX_SIN
-form_a:   GFX_FORM_A
-form_b:   GFX_FORM_B

@@ -5,7 +5,7 @@
 ; suma de comprobación y relleno.
 .include "hardware.s"
 .importzp sc, hi
-.export rec_carga, rec_guarda, rec_pos, rec_inserta, rec_linea, ini, lin
+.export rec_sd, rec_carga, rec_guarda, rec_pos, rec_inserta, rec_linea, ini, lin
 R_MOUNT   = $BF03
 R_OPEN    = $BF06
 R_READ    = $BF09

@@ -29,7 +29,12 @@ ST_RESUL  = 4
 ST_NOMBRE = 5
 ST_DEMO   = 6
 
-.exportzp invul
+.exportzp invul, vidas
+.importzp band_on
+.export dibuja_vidas
+.import etapa_tipo, flota_carga, jefe_ini, jefe_off, jefe_scroll
+.import jefe_carga, gfx_ini, gfx_ok
+.import esc_hud, pw_reset, pw_etapa, pw_premio, pw_limpia, pw_muerte, pw_frame, pw_draw, pw_hud, bal_limpia, arma
 .zeropage
 estado: .res 1
 reloj:  .res 2
@@ -60,10 +65,14 @@ reset:
     ldx #$FF
     txs
     jsr vid_init
+    lda #0
+    jsr flota_carga
+    jsr jefe_off
     jsr stars_init
     jsr ls_init
     jsr form_init
     jsr rec_carga           ; récord guardado en la SD (o 30.000)
+    jsr gfx_ini             ; flota B y jefes (RAFAGA.GFX)
     jsr hud_init
     jsr input_init
     jsr jug_init
@@ -115,6 +124,10 @@ tabla:
 
 ; ------------------------------------------------------------------ cambios
 .proc a_titulo
+    jsr jefe_off
+    jsr pw_limpia
+    lda #0
+    jsr flota_carga
     lda #1                  ; centrar la banda: se hace al empezar el VBLANK (bucle)
     sta ctr
     lda #ST_TITULO
@@ -153,12 +166,18 @@ tabla:
     jsr fx_titulo_off
     jsr en_init
     jsr esc_reset
+    jsr pw_reset
 .ifdef START_STAGE
     lda #START_STAGE
     sta en_stage
     jsr en_cfg
 .endif
     jsr hud_init
+.ifdef START_ARMA
+    lda #START_ARMA
+    sta arma
+.endif
+    jsr pw_hud
     jsr jug_init
     lda #3
 .ifdef START_LIVES
@@ -184,14 +203,54 @@ tabla:
     sta reloj+1
     sta en_nuevo
     sta esc_t               ; la barrera se apaga
-    sta b_on
-    sta b_on+1
-    sta b_on+2
-    sta b_on+3
+    jsr bal_limpia
+    jsr pw_limpia
+    jsr jefe_off
     jsr eb_limpia           ; ni balas ni sprites: sólo el mensaje de etapa
     jsr oam_clear
-    jsr esc_gana            ; cada etapa nueva regala una carga de barrera
+    jsr esc_hud
     jsr blanquea_texto
+    lda en_stage            ; las etapas 5-8, 13-16... son de la segunda flota
+    lsr
+    lsr
+    and #1
+    jsr flota_carga
+    lda etapa_tipo
+    cmp #1
+    bne @nje
+    lda #<t_jefe
+    sta tp
+    lda #>t_jefe
+    sta tp+1
+    lda #7
+    ldx #16
+    ldy #14
+    jsr put_txt
+    jsr jefe_carga          ; lee el dibujo de la SD; tp queda en su nombre
+    bcs @sinj
+    lda #6
+    ldx #14
+    ldy #12
+    jsr put_txt
+    jmp @mus
+@sinj:
+    lda #0                  ; no se pudo leer: etapa normal
+    sta gfx_ok
+    jsr en_cfg
+    jmp a_etapa
+@nje:
+    cmp #3
+    bne @nme
+    lda #<t_meteo
+    sta tp
+    lda #>t_meteo
+    sta tp+1
+    lda #7
+    ldx #13
+    ldy #14
+    jsr put_txt
+    jmp @mus
+@nme:
     lda en_chal
     beq @norm
     lda #<t_chal
@@ -225,6 +284,12 @@ tabla:
     ldy #14
     jsr put_txt
 @mus:
+    jsr pw_etapa            ; cápsulas de la etapa (y el premio del bonus)
+    lda etapa_tipo
+    cmp #1
+    bne @sng
+    jsr esc_gana            ; antes de cada jefe, una carga de barrera
+@sng:
     lda #SONG_ETAPA
     jmp snd_song
 .endproc
@@ -267,6 +332,7 @@ tabla:
     ldx #12
     ldy #13
     jsr put_txt
+    jsr pw_premio           ; y una cápsula al empezar la etapa siguiente
     ldx #10                 ; 10.000 puntos
 @p: txa
     pha
@@ -296,6 +362,8 @@ tabla:
 .endproc
 
 .proc a_fin
+    jsr jefe_off
+    jsr pw_limpia
     lda #1                  ; centrar la banda: se hace al empezar el VBLANK (bucle)
     sta ctr
     lda #ST_FIN
@@ -347,7 +415,11 @@ tabla:
     sta ctr
     jsr en_init
     jsr esc_reset
+    jsr pw_reset
+    lda #2                  ; la demo enseña el arma triple
+    sta arma
     jsr hud_init
+    jsr pw_hud
     jsr jug_init
     lda #1
     sta vidas
@@ -740,6 +812,13 @@ tabla:
     bcc @fin
     jsr blanquea_texto
     jsr band_limpia
+    lda etapa_tipo
+    cmp #1
+    bne @nj
+    lda #0                  ; la banda se mueve con el jefe: sin estrellas en ella
+    sta band_on
+    jsr jefe_ini
+@nj:
     lda #SONG_JUEGO
     jsr snd_song
     lda #ST_JUEGO
@@ -751,7 +830,14 @@ tabla:
 
 .proc e_juego
     jsr fs_frame
+    lda etapa_tipo
+    cmp #1
+    bne @forma
+    jsr jefe_scroll
+    jmp @tras
+@forma:
     jsr form_frame
+@tras:
     lda muerto              ; sin nave no hay disparos ni movimiento (las balas en vuelo siguen)
     beq @ctl
     lda #0
@@ -760,6 +846,13 @@ tabla:
 @ctl:
     jsr jug_frame
     jsr en_frame
+    lda muerto              ; la cápsula cae siempre; sólo la recoge una nave viva
+    eor #$FF
+    cmp #$FF
+    beq @vivo_c
+    lda #0
+@vivo_c:
+    jsr pw_frame
     lda muerto
     beq @vivo
     jsr fx_draw
@@ -824,11 +917,13 @@ tabla:
     lda plx
     ldx plx+1
     jsr fx_muerte
+    jsr pw_muerte
     dec vidas
     jsr dibuja_vidas
     lda #130
     sta muerto
 @dib:
+    jsr pw_draw
     jsr en_draw             ; antes que la nave: la estela respeta los marcadores flotantes
     lda muerto
     bne @mu
@@ -1029,6 +1124,8 @@ t_jugar_s: .byte "> JUGAR <",0
 t_salir:  .byte "  SALIR  ",0
 t_salir_s: .byte "> SALIR <",0
 t_copy:   .byte "(C) NELSOFT",0
+t_jefe:   .byte "WARNING!",0
+t_meteo:  .byte "ASTEROID FIELD",0
 t_stage:  .byte "STAGE",0
 t_over:   .byte "GAME OVER",0
 t_chal:   .byte "CHALLENGING STAGE",0
