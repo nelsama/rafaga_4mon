@@ -100,7 +100,7 @@ Todo el estado se inicializa en el arranque (la RAM no se borra).
 `make EXTRA="-DSTART_STAGE=3 -DSTART_LIVES=5 -DGODMODE -DFORCE_BEAM"` (borrar `build/*.o`
 antes): empezar en otra etapa, más vidas, no morir por golpes (el rayo sí captura) y
 forzar que el primer comandante que baja use el rayo tractor. El emulador propio de este
-proyecto usa los puertos 8091/4091 y su propia copia de la SD (`tools/emu.py`).
+proyecto usa los puertos 8095/4095 y su propia copia de la SD (`tools/emu.py`).
 
 ## Progresión (fases de 4 etapas)
 - Cápsulas y arma máxima: tablas `cuota_f` y `arma_f` (`power.s`). La barrera gratis, sólo con jefe.
@@ -119,7 +119,7 @@ proyecto usa los puertos 8091/4091 y su propia copia de la SD (`tools/emu.py`).
 
 ## Variedad (2026-12-22)
 
-Hecho: cápsulas P/S/B/1 (`power.s`), 4 niveles de arma con 7 disparos, segunda flota (`fleet.s`),
+Hecho: cápsulas P/S/B/1 (`power.s`), 4 niveles de arma con 7 disparos, segunda flota,
 asteroides, ciclo de 8 etapas (`tipos_etapa` en `enemy.s`) y seis jefes (`boss.s`, arte en
 `tools/jefes.py`). Las naves en vuelo bajan de 7 a 6. La flota B y los jefes están en
 `RAFAGA.GFX` (`sdgfx.s`). Cada jefe tiene 5 poses: sus patrones van al banco 1 del fondo (bit 3 del
@@ -138,7 +138,7 @@ La dificultad y el reparto de mejoras están en «Progresión».
 | 13-16 | Tormenta de iones | nubes onduladas y relámpagos |
 | 17-20 | Núcleo galáctico | gas rojo, cielo que late, estrellas alargadas y rápidas |
 
-- Datos en `tools/ambientes.py` (van en `RAFAGA.GFX`, formato "RFG",3); motor en `amb.s`.
+- Datos en `tools/ambientes.py` (van en `RAFAGA.GFX`, formato "RFG",4); motor en `amb.s`.
   `tools/fondos.py` genera las maquetas de `docs/fondos_*`.
 - Con decorado las estrellas usan las filas 16-23 (periodo 64) y las filas 24-31 son el decorado.
 - 80 patrones (176-255 del banco 0), textura repetida cada 128 px, paleta de fondo 6; la
@@ -146,3 +146,11 @@ La dificultad y el reparto de mejoras están en «Progresión».
 - `RAFAGA.GFX` no puede pasar de 30720 bytes (se sube a la placa por `$0800-$7FFF`); `gfx.py` lo
   comprueba. Por eso los decorados que se repiten guardan sólo 16 columnas.
 - Cambio de ambiente: el decorado baja, las estrellas aceleran, el cielo se funde y el nuevo sube.
+
+## Naves a demanda (`naves.s`, `escuadra.s`)
+
+- `RAFAGA.NAV` ("NAV",1): 8 naves de 768 bytes (640 en vuelo, 128 de formación) y 10 colores de 3.
+  Se copia a la PSRAM: nave n en `$100000 + n*$400`, colores en `$102000`.
+- En vuelo: patrones 32-127, 6 huecos x 2 copias x 8 patrones; sólo se copia al cambiar de giro.
+- Formación: patrones de fondo 0-19, 4 por fila; `form_frame` los reescribe al aletear.
+- `escuadra.s`: tabla de 12 escuadras (nave de cada fila; las filas 1-4 comparten dos paletas).

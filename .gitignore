@@ -3,5 +3,6 @@ build/
 output/*
 !output/rafaga.bin
 !output/RAFAGA.GFX
+!output/RAFAGA.NAV
 __pycache__/
 *.pyc

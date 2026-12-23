@@ -14,6 +14,10 @@ m_tb:   .res 1
 snd_mute: .res 1            ; bit 7 = silencio total de efectos (modo demo)
 m_full: .res 1              ; 1 = la música usa las tres voces (títulos); 0 = sólo la voz 3 (juego)
 m_td:   .res 1
+m_onda: .res 1              ; forma de onda de la melodía
+m_paso: .res 1              ; música de juego: semicorchea, fundamental y patrón
+m_raiz: .res 1
+m_pat:  .res 1
 m_pw:   .res 1
 fcut:   .res 1              ; corte del filtro (barrido en las explosiones)
 ftime:  .res 1
@@ -163,13 +167,40 @@ s_v:    .res 1
 
 ; A = canción. Empieza desde el principio.
 .proc snd_song
-    pha
-    cmp #SONG_JUEGO
-    lda #1
-    bcc @f
+    ldx #$40
+    stx m_onda
+    cmp #SONG_JUEGO         ; SONG_JUEGO + n = tema de juego n
+    bcc @titulo
+    sbc #SONG_JUEGO
+    tax
+    lda juego_onda,x
+    sta m_onda
+    txa
+    asl
+    tax
+    lda juego_lista,x
+    sta pl
+    sta m_ini
+    lda juego_lista+1,x
+    sta pl+1
+    sta m_ini+1
+    lda #<vacio             ; sin bajo ni batería
+    sta pb
+    sta m_ini+2
+    sta pd
+    sta m_ini+4
+    lda #>vacio
+    sta pb+1
+    sta m_ini+3
+    sta pd+1
+    sta m_ini+5
     lda #0
-@f: sta m_full
-    pla
+    sta m_full
+    sta m_paso
+    beq @voces
+@titulo:
+    ldx #1
+    stx m_full
     asl
     tax
     lda song_lead,x
@@ -190,6 +221,7 @@ s_v:    .res 1
     lda song_perc+1,x
     sta pd+1
     sta m_ini+5
+@voces:
     lda #1
     sta m_tl
     sta m_tb
@@ -270,6 +302,28 @@ s_v:    .res 1
     beq @rl0
     jmp @cl
 @rl0:
+    lda m_full
+    bne @tit
+    jsr paso                ; música de juego
+    ldx #5
+    stx m_tl
+    cmp #$80
+    beq @sil0
+    tax
+    lda nota_l,x
+    sta SID+14
+    lda nota_h,x
+    sta SID+14+1
+    lda m_onda
+    sta SID+14+4
+    ora #1
+    sta SID+14+4
+    jmp @bajo
+@sil0:
+    lda m_onda
+    sta SID+14+4
+    jmp @bajo
+@tit:
     ldy #0
 @rl: lda (pl),y
     cmp #$FF
@@ -283,7 +337,7 @@ s_v:    .res 1
     bne @nota
     lda #$FF
     sta m_tl
-    lda #$40
+    lda m_onda
     sta SID+14+4
     jmp @bajo
 @nota:
@@ -294,13 +348,13 @@ s_v:    .res 1
     sta SID+14
     lda nota_h,x
     sta SID+14+1
-    lda #$40
+    lda m_onda
     sta SID+14+4
-    lda #$41
+    ora #1
     sta SID+14+4
     jmp @dl
 @sil:
-    lda #$40
+    lda m_onda
     sta SID+14+4
 @dl: iny
     lda (pl),y
@@ -315,7 +369,7 @@ s_v:    .res 1
 @cl: lda m_tl               ; staccato: suelta 3 frames antes
     cmp #3
     bne @bajo
-    lda #$40
+    lda m_onda
     sta SID+14+4
 @bajo:
     ; --- bajo (voz 2); si un efecto usa la voz 1 no se toca
@@ -369,6 +423,50 @@ s_v:    .res 1
     sta pb
     bcc @fin
     inc pb+1
+@fin:
+    rts
+.endproc
+
+; Siguiente semicorchea del tema de juego: A = nota o $80. (pl) = compases.
+.proc paso
+    lda m_paso
+    bne @n
+@c: ldy #0
+    lda (pl),y
+    cmp #$FF
+    bne @r
+    lda m_ini
+    sta pl
+    lda m_ini+1
+    sta pl+1
+    jmp @c
+@r: sta m_raiz
+    iny
+    lda (pl),y
+    asl
+    asl
+    asl
+    sta m_pat
+    lda pl
+    clc
+    adc #2
+    sta pl
+    bcc @n
+    inc pl+1
+@n: lda m_pat
+    clc
+    adc m_paso
+    tax
+    lda m_paso
+    clc
+    adc #1
+    and #7
+    sta m_paso
+    lda patrones,x
+    cmp #$80
+    beq @fin
+    clc
+    adc m_raiz
 @fin:
     rts
 .endproc

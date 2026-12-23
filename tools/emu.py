@@ -30,10 +30,11 @@ EMU_DIR = os.environ.get("EMU_DIR", r"D:\Proyectos\EmuladorFpga6502")
 EXE = os.path.join(EMU_DIR, "emulador.exe")
 ROM = os.path.join(EMU_DIR, "rom", "monitor.bin")
 _BUILD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build")
-SD = os.path.join(_BUILD, "tarjeta_rafaga.img")   # copia propia: no se comparte con otros juegos
-PIDFILE = os.path.join(_BUILD, "emu.pid")
-DEBUG_PORT = int(os.environ.get("EMU_DEBUG_PORT", "8091"))
-UART_PORT = int(os.environ.get("EMU_UART_PORT", "4091"))
+DEBUG_PORT = int(os.environ.get("EMU_DEBUG_PORT", "8095"))
+UART_PORT = int(os.environ.get("EMU_UART_PORT", "4095"))
+# tarjeta y PID por puerto: dos emuladores a la vez no comparten archivos
+SD = os.path.join(_BUILD, "tarjeta_rafaga_%d.img" % DEBUG_PORT)
+PIDFILE = os.path.join(_BUILD, "emu_%d.pid" % DEBUG_PORT)
 
 # Nombre 8.3 en la tarjeta SD.
 # OJO: el emulador recorta a 8 caracteres de BASE (sin contar la extensión).
@@ -64,6 +65,9 @@ def post_run(bin_path, name=SD_NAME, addr=LOAD_ADDR, timeout=20.0):
     gfx = os.path.join(os.path.dirname(os.path.abspath(bin_path)), "RAFAGA.GFX")
     if os.path.exists(gfx):
         sd_escribe(gfx, "RAFAGA.GFX")
+    nav = os.path.join(os.path.dirname(os.path.abspath(bin_path)), "RAFAGA.NAV")
+    if os.path.exists(nav):
+        sd_escribe(nav, "RAFAGA.NAV")
     url = "http://localhost:%d/run?name=%s&addr=%04X" % (DEBUG_PORT, name, addr)
     with open(bin_path, "rb") as f:
         data = f.read()

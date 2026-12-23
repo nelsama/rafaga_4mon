@@ -426,13 +426,8 @@ for fr in range(2):
 const("S_RAYO", 206)
 
 # --- fondo ----------------------------------------------------------------
-# 128-139: formación en pantalla (tipo*4+q), se refrescan con FORM_A/FORM_B
-for an in range(2):
-    for t in range(3):
-        for q, c in enumerate(cuadrantes(hojas[(t, an, 0)])):
-            if an == 0:
-                bg[128 + t * 4 + q] = planos(c)
-const("T_FORM", 128)
+# 0-19: formación en pantalla (una nave por fila), las copia naves.s desde la PSRAM
+const("T_FORM", 0)
 # 140-143: icono de vida (nave del jugador)
 for q, c in enumerate(cuadrantes(raster(jugador(0), 0.0))):
     bg[140 + q] = planos(c)
@@ -592,8 +587,33 @@ def flota(tipos_):
     return pats, form
 
 
+def esp(p):
+    return [(-x, y) for x, y in p]
+
+
+def aguijon(flap):
+    """Avispón fino: alas en flecha que se abren y aguijón delante."""
+    a = 0.0 if flap == 0 else 0.30
+    ala = [(0.14, 0.10), (0.98, -0.52 + a), (0.90, -0.86 + a), (0.14, -0.38)]
+    cuerpo = simetrica([(0.0, 0.30), (0.32, -0.06), (0.20, -0.62), (0.0, -0.94)])
+    punta = simetrica([(0.0, 0.98), (0.14, 0.42), (0.0, 0.10)])
+    franja = simetrica([(0.0, -0.20), (0.22, -0.30), (0.18, -0.50), (0.0, -0.44)])
+    return [(1, ala), (1, esp(ala)), (2, cuerpo), (3, punta), (3, franja)]
+
+
+def coraza(flap):
+    """Acorazado pequeño: casco ancho y dos mandíbulas que se cierran."""
+    a = 0.0 if flap == 0 else 0.24
+    pinza = [(0.40, 0.10), (0.98 - a, 0.28), (0.86 - a, 0.98), (0.46 - a, 0.90), (0.68 - a, 0.66), (0.62 - a, 0.40), (0.28, 0.30)]
+    casco = simetrica([(0.0, 0.30), (0.34, 0.24), (0.98, -0.34), (0.66, -0.40), (0.72, -0.92), (0.28, -0.56), (0.0, -0.80)])
+    placa = simetrica([(0.0, 0.24), (0.36, 0.04), (0.26, -0.46), (0.0, -0.58)])
+    ojos = [(0.06, 0.10), (0.40, -0.08), (0.30, -0.28), (0.06, -0.14)]
+    return [(2, pinza), (2, esp(pinza)), (1, casco), (2, placa), (3, ojos), (3, esp(ojos))]
+
+
 FLOTA_A = flota([interceptor, escolta, comandante])
 FLOTA_B = flota([zangano, manta, arana])
+FLOTA_C = flota([aguijon, coraza])
 
 # --- rocas (4 cuadros): en los huecos 28-31, 186-189, 246-249 y 250-253 ------
 _rr = random.Random(5)
@@ -643,9 +663,31 @@ def lista_pal(bgp, spp):
     return out
 
 
-_A = [["000", "611", "E52", "FC4"], ["000", "136", "3BF", "CFF"], ["000", "142", "3D6", "FE6"], ["000", "513", "C3B", "FAF"]]
-_B = [["000", "315", "93E", "EBF"], ["000", "231", "8C2", "EF8"], ["000", "144", "2BB", "DFF"], ["000", "620", "E81", "FE9"]]
-PAL_FLOTA = [lista_pal({1: p[0], 2: p[1], 4: p[2], 5: p[3]}, {1: p[0], 2: p[1], 3: p[2], 4: p[3]}) for p in (_A, _B)]
+# colores de cada nave (1-3): interceptor, escolta, comandante A, zángano, manta,
+# araña, aguijón, coraza; y los dos comandantes dañados
+PAL_NAVES = [["611", "E52", "FC4"], ["136", "3BF", "CFF"], ["142", "3D6", "FE6"],
+             ["315", "93E", "EBF"], ["231", "8C2", "EF8"], ["144", "2BB", "DFF"],
+             ["810", "FB0", "FFF"], ["456", "BCD", "F33"],
+             ["513", "C3B", "FAF"], ["620", "E81", "FE9"]]
+
+
+def archivo_naves(ruta):
+    """RAFAGA.NAV: "NAV",1; por nave 640 bytes en vuelo (2 aleteos x 5 giros) y 128 de
+    formación (2 cuadros); y los colores (10 x 3). naves.s lo copia a la PSRAM."""
+    d = bytearray(b"NAV\x01")
+    for pats, form in (FLOTA_A, FLOTA_B, FLOTA_C):
+        for t in range(len(form[0]) // 64):
+            d += bytes(pats[t * 640:(t + 1) * 640])
+            d += bytes(form[0][t * 64:(t + 1) * 64] + form[1][t * 64:(t + 1) * 64])
+    for cols in PAL_NAVES:
+        for h in cols:
+            v = int(h, 16)
+            d += bytes([v & 255, v >> 8])
+    assert len(d) == 4 + 8 * 768 + 60
+    os.makedirs("output", exist_ok=True)
+    open(ruta, "wb").write(bytes(d))
+
+
 def bloque(out, nombre, datos):
     out.append(".macro %s" % nombre)
     for i in range(0, len(datos), 16):
@@ -653,21 +695,12 @@ def bloque(out, nombre, datos):
     out.append(".endmacro")
 
 
-def bloque_pal(out, nombre, lista):
-    out.append(".macro %s" % nombre)
-    for e, v in lista:
-        out.append("  .byte %d,$%02X,$%02X" % (e, v & 0xFF, v >> 8))
-    out.append("  .byte $FF")
-    out.append(".endmacro")
-
-
 def archivo_sd(ruta):
-    """Cabecera de 32 ("RFG",3, la posición de cada jefe y la de cada ambiente), flota B,
+    """Cabecera de 32 ("RFG",4, la posición de cada jefe y la de cada ambiente),
     los seis jefes y los cuatro ambientes de fondo (ambientes.py).
     Jefe: 24 de paletas, 5 poses de 70 patrones + 70 atributos, largo de los patrones y patrones."""
-    flota_b = bytes(FLOTA_B[0] + FLOTA_B[1][0] + FLOTA_B[1][1])
-    pos, bloques = 32 + len(flota_b), []
-    cab = bytearray(b"RFG\x03")
+    pos, bloques = 32, []
+    cab = bytearray(b"RFG\x04")
 
     def pon(d):
         nonlocal pos
@@ -688,10 +721,10 @@ def archivo_sd(ruta):
         pon(ambientes.datos(k, planos))
     assert len(cab) == 24 and pos < 0x10000
     cab += bytes(32 - len(cab))
-    total = len(cab) + len(flota_b) + sum(map(len, bloques))
+    total = len(cab) + sum(map(len, bloques))
     assert total <= 0x7800, "RAFAGA.GFX no cabe en $0800-$7FFF: no se podría subir a la placa"
     os.makedirs("output", exist_ok=True)
-    open(ruta, "wb").write(bytes(cab) + flota_b + b"".join(bloques))
+    open(ruta, "wb").write(bytes(cab) + b"".join(bloques))
 
 
 def main():
@@ -714,12 +747,8 @@ def main():
     for i in range(0, 256, 16):
         out.append("  .byte " + ",".join(map(str, SIN[i:i + 16])))
     out.append(".endmacro")
-    bloque(out, "GFX_FLOTA_A", FLOTA_A[0])
-    bloque(out, "GFX_FORM_A0", FLOTA_A[1][0])
-    bloque(out, "GFX_FORM_A1", FLOTA_A[1][1])
     archivo_sd("output/RAFAGA.GFX")
-    bloque_pal(out, "GFX_PALF_A", PAL_FLOTA[0])
-    bloque_pal(out, "GFX_PALF_B", PAL_FLOTA[1])
+    archivo_naves("output/RAFAGA.NAV")
     out.append(".macro GFX_PAL")
     for e, v in pal:
         out.append("  .byte %d,$%02X,$%02X" % (e, v & 0xFF, v >> 8))

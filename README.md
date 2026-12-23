@@ -22,8 +22,21 @@ Por NELSOFT.
 
   Al perder la nave se baja un nivel de arma y la siguiente cápsula permite recuperarlo. En las
   etapas de desafío no caen cápsulas; acertar a los 40 da una al empezar la etapa siguiente.
-- **Dos flotas** con naves y colores propios: las etapas 1-4 usan la primera y las 5-8 la segunda, que
-  además dispara en abanico. Desde la etapa 2 los enemigos a veces pican en pareja.
+- **Ocho naves** que van apareciendo y mezclándose, hasta cinco distintas a la vez. El **Aguijón**
+  pica más rápido y en zigzag; la **Coraza** aguanta dos golpes y dispara en abanico.
+
+  | Etapas | Naves | Disparan |
+  |---|---|---|
+  | 1-4 | flota 1 | en picada |
+  | 5-8 | flota 2 (doble disparo) | en picada |
+  | 9-12 | debuta el Aguijón | también al entrar |
+  | 13-16 | debuta la Coraza | también desde la formación |
+  | 17-20 | mezcla de tres | igual |
+  | 21 en adelante | hasta cinco a la vez | igual, más seguido |
+
+  Desde la etapa 2 los enemigos a veces pican en pareja. En las etapas de desafío nadie dispara.
+- **Siete temas de juego** al mismo ritmo: cinco que van rotando de etapa en etapa, uno para los jefes
+  y otro para las etapas de desafío (`tools/snd.py`).
 - **Seis jefes** de 80×56 y hasta 8 colores, con barra de vida, en las etapas 3, 7, 11, 15, 19 y 23
   (después se repiten con la mitad más de vida). Entran asomando desde arriba, se animan, avisan
   antes de disparar, echan chispas con media vida y se deshacen al morir:
@@ -126,7 +139,8 @@ Necesita `pyserial` y `xmodem` (`pip install pyserial xmodem`). Con `--no-run` s
 | `src/main.s` | Arranque, estados (título, etapa, juego, fin, resultados, nombre, demo) y bucle principal |
 | `src/enemy.s` | Entradas, picadas, rayo tractor, balas enemigas, colisiones, explosiones, piloto de la demo |
 | `src/player.s` | Nave del jugador, alabeo, disparos y barrera |
-| `src/power.s`, `src/boss.s`, `src/fleet.s`, `src/sdgfx.s` | Cápsulas de mejora, jefes, flotas y lectura de `RAFAGA.GFX` |
+| `src/power.s`, `src/boss.s`, `src/sdgfx.s` | Cápsulas de mejora, jefes y lectura de los archivos de la SD |
+| `src/naves.s`, `src/escuadra.s` | Dibujo de las naves desde la PSRAM y qué naves trae cada etapa |
 | `src/amb.s`, `tools/ambientes.py` | Ambientes de fondo por fase (maquetas: `python tools/fondos.py`) |
 | `tools/jefes.py` | Dibujo de los jefes (`python tools/jefes.py` genera la lámina de `docs/`) |
 | `src/form.s` | La formación como tiles del fondo y su «respiración» |
@@ -159,8 +173,11 @@ Necesita `pyserial` y `xmodem` (`pip install pyserial xmodem`). Con `--no-run` s
 
 El código va de `$0800` a `$75FF` y las variables de `$7600` a `$7EFF`.
 
-**Dos archivos:** junto a `RAFAGA.BIN` hay que copiar `output/RAFAGA.GFX` (la segunda flota, los
-jefes y los ambientes de fondo) en la misma carpeta de la SD. Sin él el juego funciona, pero sin jefes, con una sola flota y sin cambios de fondo. La página cero del juego es
+**Tres archivos:** junto a `RAFAGA.BIN` hay que copiar en la misma carpeta de la SD
+`output/RAFAGA.NAV` (las naves; sin él el juego avisa y vuelve al monitor) y `output/RAFAGA.GFX`
+(jefes y fondos; sin él se juega sin jefes ni cambios de fondo). Las naves se guardan en la PSRAM de
+la placa y se copian al vídeo según hacen falta, así que requiere un core con PSRAM (fase 25).
+La página cero del juego es
 `$28`-`$EF`. La RAM no se borra al arrancar: todo el estado se inicializa en el código.
 
 ## Estado

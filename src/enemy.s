@@ -11,7 +11,8 @@
 .importzp sx, sy, st, sf, plx
 .import b_on, b_xl, b_xh, b_y, dual
 .import score_ev, snd_play, score_add
-.import pw_baja, flota, jefe_frame, jefe_bala, gfx_ok
+.import pw_baja, jefe_frame, jefe_bala, gfx_ok, nv_pat
+.import sq_ds, sq_sp, sq_hp
 .export etapa_tipo, eb_max, bspd, en_bomba, apunta_px, bala_nueva, bala_pos, explota_px, secuaz
 .export en_init, en_frame, en_draw, eb_limpia, en_bot
 .import esc_t, fx_activo
@@ -51,6 +52,11 @@ c1:     .res 1
 .bss
 e_st:   .res NE
 e_ty:   .res NE
+e_ds:   .res NE             ; qué nave es (0-7, escuadra.s)
+e_sp:   .res NE             ; y su paleta de sprite
+fd_t:   .res 1              ; disparos desde la formación: espera
+nx:     .res 1              ; balas de más que faltan en este disparo
+ang0:   .res 1
 e_c:    .res NE
 e_r:    .res NE
 e_xl:   .res NE
@@ -297,11 +303,25 @@ pos_t:    .res 2
     beq @ro
     jsr en_vuela            ; ENTER y DIVE
     ldx k
-    lda e_st,x
-    cmp #ES_DIVE
-    bne @sig
     lda en_chal
     bne @sig
+    lda e_st,x
+    cmp #ES_DIVE
+    beq @tira
+    cmp #ES_ENTER           ; desde la fase 2 también disparan al entrar
+    bne @sig
+    lda fase
+    cmp #2
+    bcc @sig
+    ldy #15
+    cmp #4
+    bcc @az
+    ldy #7
+@az: sty nx
+    jsr rnd
+    and nx
+    bne @sig
+@tira:
     jsr en_dispara
     jmp @sig
 @ho: jsr en_casa
@@ -324,6 +344,7 @@ pos_t:    .res 2
     jsr cap_frame
     jsr en_balas_jug
     jsr en_ataque
+    jsr form_dispara
     jsr eb_frame
     ; ¿limpia la etapa? (sin enemigos y sin explosiones)
     lda en_chal
@@ -472,7 +493,11 @@ pos_t:    .res 2
     tay
     lda row_tipo,y
     sta e_ty,x
-    lda row_hp,y
+    lda sq_ds,y
+    sta e_ds,x
+    lda sq_sp,y
+    sta e_sp,x
+    lda sq_hp,y
     sta e_hp,x
     lda en_chal
     beq @h1
@@ -647,6 +672,30 @@ pos_t:    .res 2
     sta e_ah,x
 @mueve:
     jsr avanza
+    lda e_ds,x              ; ...y en zigzag
+    cmp #6
+    bne @recto
+    lda e_st,x
+    cmp #ES_DIVE
+    bne @recto
+    lda frm
+    and #16
+    bne @izq
+    clc
+    lda e_xl,x
+    adc #96                 ; 1,5 px
+    sta e_xl,x
+    bcc @recto
+    inc e_xh,x
+    bcs @recto
+@izq:
+    sec
+    lda e_xl,x
+    sbc #96
+    sta e_xl,x
+    bcs @recto
+    dec e_xh,x
+@recto:
     ; ¿se salió por abajo en picada?
     lda e_st,x
     cmp #ES_DIVE
@@ -675,7 +724,21 @@ pos_t:    .res 2
     ldx k
     lda e_spd,x
     sta mvs
-    ldy e_ah,x
+    lda e_ds,x
+    cmp #6                  ; el aguijón pica un cuarto más rápido
+    bne @v
+    lda e_st,x
+    cmp #ES_DIVE
+    bne @v
+    lda mvs
+    lsr
+    lsr
+    clc
+    adc mvs
+    bcc @s
+    lda #255
+@s: sta mvs
+@v: ldy e_ah,x
     lda sin_tab,y
     jsr mul_vel             ; dx
     clc
@@ -1063,6 +1126,10 @@ pos_t:    .res 2
     tay
     lda row_tipo,y
     sta e_ty,x
+    lda sq_ds,y
+    sta e_ds,x
+    lda sq_sp,y
+    sta e_sp,x
     ; hp actual y casilla vacía
     lda rowbase,y
     clc
@@ -1395,9 +1462,16 @@ eb_vyh: .res EBN
     jsr eb_dir
     lda #FX_EDISP
     jsr snd_play
-    lda flota
+    ldx k
+    ldy e_ds,x
+    lda extra,y             ; la flota 2 dispara doble y la coraza en abanico
+    sta nx
+    lda bt_c
+    sta ang0
+@mas:
+    lda nx
     beq @r
-    ldy eb_max              ; segunda bala, abierta
+    ldy eb_max
 @h2: lda eb_on,y
     beq @dos
     dey
@@ -1413,13 +1487,85 @@ eb_vyh: .res EBN
     sta eb_yl,y
     lda eb_yh,x
     sta eb_yh,y
-    lda bt_c
+    ldx nx
+    dec nx
+    lda ang0
     clc
-    adc #20
+    adc abre_d-1,x
     sta bt_c
     jsr eb_dir
+    jmp @mas
 @r: ldx t2
     rts
+.endproc
+
+; Desde la fase 3, la formación completa también dispara de vez en cuando: la nave
+; más baja de una columna al azar, hacia abajo.
+.proc form_dispara
+    lda etapa_tipo
+    bne @r
+    lda fase
+    cmp #3
+    bcc @r
+    lda wv_n
+    cmp #40
+    bcc @r
+    lda fd_t
+    beq @go
+    dec fd_t
+@r: rts
+@go:
+    jsr rnd
+    and #31
+    ldy fase
+    cpy #4
+    bcs @rap
+    adc #50
+@rap:
+    adc #45
+    sta fd_t
+    jsr rnd
+    and #15
+    cmp #10
+    bcc @col
+    sbc #10
+@col:
+    sta t2                  ; columna
+    ldy #4
+@f: lda rowbase,y
+    clc
+    adc t2
+    tax
+    lda f_alive,x
+    bne @hay
+    dey
+    bpl @f
+    rts
+@hay:
+    tya
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc #48+14
+    tay                     ; y
+    lda t2
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc #88
+    sec
+    sbc form_dx
+    ldx #0
+    jsr bala_pos
+    jsr rnd
+    and #15
+    sec
+    sbc #8
+    jmp bala_nueva
 .endproc
 
 ; Bala Y con rumbo bt_c: velocidad bspd. Conserva Y.
@@ -2348,6 +2494,10 @@ eb_vyh: .res EBN
 @ok:
     stx k
     jsr pon_pos
+    lda sq_ds+1
+    sta e_ds,x
+    lda sq_sp+1
+    sta e_sp,x
     lda #1
     sta e_ty,x
     sta e_hp,x
@@ -3254,19 +3404,25 @@ eb_vyh: .res EBN
     lsr
     and #1
     sta t3
-    lda e_ty,x
-    asl
-    ora t3                  ; tipo*2 + aleteo
-    tay
-    lda nave_base,y
+    lda t1
+    lsr
+    lsr
+    tay                     ; orientación
+    lda e_ds,x
+    jsr nv_pat
+    ldy t3
+    beq @pat
     clc
-    adc t1
+    adc #4
+@pat:
     sta st
+    ldx k
     ; paleta
+    lda e_sp,x
     ldy e_ty,x
-    lda pal_tipo,y
     cpy #2
     bne @pf
+    lda #SP_PAL3            ; comandante: dañado cambia de color
     ldy e_hp,x
     cpy #2
     beq @pf
@@ -3371,12 +3527,11 @@ f_iv:     .byte 80, 62, 52, 42, 32
 f_balas:  .byte  2,  3,  3,  3,  3
 pop_d:    .byte $FF,5,0, $FF,8,0, 1,5,0, 1,0,0, 1,6,0, 4,0,0
 row_tipo: .byte 2, 1, 1, 0, 0
-row_hp:   .byte 2, 1, 1, 1, 1
+; balas de más por nave, y cuánto se abre cada una
+extra:    .byte 0, 0, 0, 1, 1, 1, 0, 2
+abre_d:   .byte 20, 236
 rowbase:  .byte 0, 10, 20, 30, 40
-pal_tipo: .byte SP_PAL1, SP_PAL2, SP_PAL3
 eb_oam:   .byte 220, 225, 230, 235, 200, 205, 210, 215
-; tile base de cada (tipo*2 + aleteo): S_NAVE + n*20
-nave_base: .byte S_NAVE, S_NAVE+20, S_NAVE+40, S_NAVE+60, S_NAVE+80, S_NAVE+100
 ; índice de OAM del primer sprite de cada nave: 5 * (12 + 4k)
 oam_nave: .byte 60, 80, 100, 120, 140, 160
 tipos_etapa: .byte TE_NORM, TE_NORM, TE_JEFE, TE_BONUS, TE_NORM, TE_METEO, TE_JEFE, TE_BONUS

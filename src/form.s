@@ -4,9 +4,9 @@
 .include "gfx.inc"
 .import star_tile
 .importzp band_on
+.import sq_bg, nv_form
 .import ls_x
 .importzp ls_a, ls_n, ls_vl, ls_vh
-.exportzp form_ptr
 .export form_centra, form_init, form_frame, form_cell, f_alive, form_dx
 .zeropage
 fc:   .res 1
@@ -18,7 +18,6 @@ fl:   .res 1
 fh:   .res 1
 qt:   .res 4
 form_dx: .res 1             ; desplazamiento actual (con signo)
-form_ptr: .res 4            ; los dos cuadros de la flota cargada (fleet.s)
 .bss
 f_alive: .res 50            ; 0 libre; si no, golpes que le quedan
 f_phase: .res 1
@@ -90,8 +89,7 @@ f_tmr:   .res 1
     lda f_alive,x
     sta fa
     beq @vacia
-    ldx fr
-    lda row_tipo,x
+    lda fr                  ; cada fila tiene sus 4 patrones
     asl
     asl
     clc
@@ -103,7 +101,8 @@ f_tmr:   .res 1
     sta qt+2
     adc #1
     sta qt+3
-    lda row_pal,x
+    ldx fr
+    lda sq_bg,x
     sta fp
     lda row_tipo,x
     cmp #2
@@ -218,24 +217,8 @@ f_tmr:   .res 1
     lda f_anim
     eor #1
     sta f_anim
-    lda #0                  ; patrones 128-139
-    sta VID_ADDR_LO
-    lda #AREA_BG0 | $04
-    sta VID_ADDR_HI
-    ldy #0
     lda f_anim
-    bne @b
-@a: lda (form_ptr),y
-    sta VID_INC
-    iny
-    cpy #192
-    bne @a
-    rts
-@b: lda (form_ptr+2),y
-    sta VID_INC
-    iny
-    cpy #192
-    bne @b
+    jmp nv_form             ; el otro cuadro, desde la PSRAM
 @f: rts
 .endproc
 
@@ -244,7 +227,6 @@ row_ini:  .byte 3, 1, 1, 0, 0
 row_fin:  .byte 6, 8, 8, 9, 9
 row_hp:   .byte 2, 1, 1, 1, 1
 row_tipo: .byte 2, 1, 1, 0, 0
-row_pal:  .byte 4, 2, 2, 1, 1
 rowbase:  .byte 0, 10, 20, 30, 40
 ; fila de mapa 6+2r: línea de VRAM = (6+2r)*64 + 10 + 2c
 row_hi:   .byte 1, 2, 2, 3, 3

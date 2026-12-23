@@ -8,7 +8,7 @@
 .include "gfx.inc"
 .importzp tp
 .import rec_sd
-.export gfx_ini, gfx_ok, gfx_flota_b, gfx_jefe, gfx_amb, jmap, jpal, formb
+.export gfx_ini, gfx_ok, gfx_nav, gfx_jefe, gfx_amb, jmap, jpal
 .import amb_col, amb_p
 
 R_OPEN  = $BF06
@@ -20,7 +20,7 @@ TROZO   = 128
 .bss
 gfx_ok: .res 1              ; 1 = RAFAGA.GFX está y es del formato esperado
 sbuf:   .res TROZO
-formb:  .res 384
+nave:   .res 1
 jmap:   .res 700            ; las 5 poses del jefe
 jpos:   .res 12             ; posición de cada jefe en el archivo
 apos:   .res 8              ; y de cada ambiente
@@ -130,6 +130,35 @@ n:      .res 1
     rts
 .endproc
 
+; Igual, pero al puerto de la PSRAM (el puntero ya está puesto).
+.proc a_psram
+@t: lda quedan+1
+    bne @lleno
+    lda quedan
+    beq @fin
+    cmp #TROZO
+    bcc @n
+@lleno:
+    lda #TROZO
+@n: sta n
+    jsr lee
+    ldx #0
+@c: lda sbuf,x
+    sta $C066
+    inx
+    cpx n
+    bne @c
+    sec
+    lda quedan
+    sbc n
+    sta quedan
+    bcs @t
+    dec quedan+1
+    jmp @t
+@fin:
+    rts
+.endproc
+
 ; A = bytes (<= TROZO) del archivo a (tp).
 .proc a_ram
     sta n
@@ -149,36 +178,65 @@ n:      .res 1
 @r: rts
 .endproc
 
-; Patrones de la flota B a los sprites 32..151 y su formación a formb. C = 1 si falla.
-.proc gfx_flota_b
-    lda gfx_ok
+; RAFAGA.NAV a la PSRAM: la nave n en $100000 + n*$400 (768 bytes) y los colores
+; en $102000. C = 1 si falta el archivo o no es el esperado.
+.proc gfx_nav
+    lda rec_sd
     beq @mal
-    lda #32
-    ldx #0
-    jsr abre
+    lda #<t_nav
+    sta $F4
+    lda #>t_nav
+    sta $F5
+    jsr R_OPEN
+    cmp #0
     bne @mal
+    lda #4
+    jsr lee
+    ldx #3
+@c: lda sbuf,x
+    cmp t_ncab,x
+    bne @cierra
+    dex
+    bpl @c
     lda #0
-    sta VID_ADDR_LO
-    lda #AREA_SPR | $01
-    sta VID_ADDR_HI
-    lda #<1920
+    sta nave
+@n: lda nave
+    asl
+    asl
+    jsr ps_pagina
+    lda #<768
     sta quedan
-    lda #>1920
+    lda #>768
     sta quedan+1
-    jsr a_video
-    lda #<formb
-    sta tp
-    lda #>formb
-    sta tp+1
-    .repeat 3
-    lda #TROZO
-    jsr a_ram
-    .endrepeat
+    jsr a_psram
+    inc nave
+    lda nave
+    cmp #8
+    bne @n
+    lda #$20
+    jsr ps_pagina
+    lda #60
+    sta quedan
+    lda #0
+    sta quedan+1
+    jsr a_psram
     jsr R_CLOSE
     clc
     rts
+@cierra:
+    jsr R_CLOSE
 @mal:
     sec
+    rts
+.endproc
+
+; puntero de la PSRAM = $100000 + A*256
+.proc ps_pagina
+    sta $C064
+    lda #0
+    sta $C063
+    lda #$10
+    sta $C065
     rts
 .endproc
 
@@ -331,4 +389,6 @@ n:      .res 1
 
 .rodata
 t_fich: .byte "RAFAGA.GFX",0
-t_cab:  .byte "RFG",3
+t_cab:  .byte "RFG",4
+t_nav:  .byte "RAFAGA.NAV",0
+t_ncab: .byte "NAV",1

@@ -1,7 +1,7 @@
 CC65_HOME ?= D:/cc65
 CA65 = $(CC65_HOME)/bin/ca65.exe
 LD65 = $(CC65_HOME)/bin/ld65.exe
-OBJS = $(addprefix build/,main.o video.o input.o stars.o form.o player.o enemy.o hud.o tables.o sound.o fx.o nebula.o record.o power.o fleet.o boss.o sdgfx.o amb.o)
+OBJS = $(addprefix build/,main.o video.o input.o stars.o form.o player.o enemy.o hud.o tables.o sound.o fx.o nebula.o record.o power.o escuadra.o boss.o sdgfx.o amb.o naves.o)
 BIN  = output/rafaga.bin
 
 all: $(BIN)
