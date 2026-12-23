@@ -11,7 +11,8 @@ NFS = 44
 .import f_alive
 .export band_limpia, fs_frame
 .exportzp band_on
-.export band_stars, star_tile, stars_init, stars_frame, ls_init
+.export band_stars, star_tile, stars_init, stars_frame, ls_init, stars_llena
+.exportzp st_modo, st_vel, st_tbase, st_tmask
 .exportzp warp
 .zeropage
 band_on: .res 1             ; 1 = las estrellas de la banda de la formación caen
@@ -25,6 +26,11 @@ fzc:     .res 1
 fzr:     .res 1
 modo:    .res 1
 warp: .res 1                ; 0 normal, 1-3: velocidad x2, x4, x8
+st_modo:  .res 1            ; 0 = cuatro franjas; 1 = abajo hay decorado (tres franjas, periodo 64)
+st_vel:   .res 1            ; 0 mitad, 1 normal, 2 doble
+st_tbase: .res 1            ; patrones de estrella: base y máscara
+st_tmask: .res 1
+per:      .res 1            ; periodo de las filas de estrellas (128 o 64)
 ba:   .res 1
 bn:   .res 1
 bs:   .res 1
@@ -286,16 +292,30 @@ s_hi: .res 4
 .proc stars_init
     lda #0
     sta warp
+    sta st_modo
     ldx #3
 @z: sta s_lo,x
     sta s_hi,x
     dex
     bpl @z
+    lda #1
+    sta st_vel
+    lda #T_ESTR
+    sta st_tbase
+    lda #15
+    sta st_tmask
+    ldx #4
+    jmp stars_llena
+.endproc
+
+; X = páginas de 256 casillas desde la fila 16 (4 = filas 16-31, 2 = 16-23).
+.proc stars_llena
+    stx bn
     lda #0
     sta VID_ADDR_LO
     lda #AREA_MAP | $04     ; fila 16
     sta VID_ADDR_HI
-    ldx #4
+    ldx bn
 @pg: ldy #0
 @t: jsr rnd
     and #3
@@ -303,9 +323,9 @@ s_hi: .res 4
     lda #T_VACIO
     bne @w
 @e: jsr rnd
-    and #15
+    and st_tmask
     clc
-    adc #T_ESTR
+    adc st_tbase
 @w: sta VID_INC
     iny
     bne @t
@@ -315,7 +335,7 @@ s_hi: .res 4
     sta VID_ADDR_LO
     lda #AREA_ATTR | $04
     sta VID_ADDR_HI
-    ldx #4
+    ldx bn
 @pg2: ldy #0
 @a: jsr rnd
     and #1
@@ -360,12 +380,27 @@ s_hi: .res 4
 
 ; Mueve las cuatro franjas y las escribe. Debe ir al empezar el VBLANK.
 .proc stars_frame
+    lda #128
     ldx #3
+    ldy st_modo
+    beq @m
+    lda #64
+    ldx #2
+@m: sta per
 @b: lda spd_lo,x
     sta spl
     lda spd_hi,x
     sta sph
-    ldy warp
+    lda st_vel
+    cmp #1
+    beq @vn
+    bcs @vd
+    lsr sph
+    ror spl
+    jmp @vn
+@vd: asl spl
+    rol sph
+@vn: ldy warp
     beq @n
 @w: asl spl
     rol sph
@@ -377,17 +412,30 @@ s_hi: .res 4
     sta s_lo,x
     lda s_hi,x
     adc sph
-    and #127
+    sta s_hi,x
+    lda per
+    sec
+    sbc #1
+    sta sph                 ; máscara
+    lda s_hi,x
+    and sph
     sta s_hi,x
     lda #0                  ; las estrellas bajan: el desplazamiento resta
     sec
     sbc s_hi,x
-    and #127
+    and sph
     sta bs
     lda band_a,x
     sta ba
     lda band_n,x
     sta bn
+    lda st_modo
+    beq @nm
+    lda deco_a,x
+    sta ba
+    lda deco_n,x
+    sta bn
+@nm:
     stx bt
     jsr band
     ldx bt
@@ -401,9 +449,12 @@ s_hi: .res 4
     lda ba
     clc
     adc bs
-    and #127
+    ldx per
+    dex
+    stx spl
+    and spl
     sta spl                 ; t
-    lda #128
+    lda per
     sec
     sbc spl
     sta n1                  ; líneas hasta la costura
@@ -444,6 +495,8 @@ s_hi: .res 4
 .rodata
 band_a: .byte 32, 128, 160, 192
 band_n: .byte 16,  32,  32,  24
+deco_a: .byte 32, 128, 140         ; con decorado: sólo hasta la línea 151
+deco_n: .byte 16,  12,  12
 ; velocidades 8.8 en píxeles por frame: 0,18 / 0,45 / 0,80 / 1,30
 spd_lo: .byte 46, 115, 205, 77
 spd_hi: .byte 0, 0, 0, 1

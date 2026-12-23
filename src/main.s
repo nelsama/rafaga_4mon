@@ -15,6 +15,7 @@
 .import eb_limpia
 .import en_init, en_frame, en_draw, hit_player, en_nuevo, en_stage, en_chal, ch_hits
 .import neb_init
+.import amb_ini, amb_titulo, amb_etapa, amb_frame
 .import snd_mute, en_bot
 .import snd_init, snd_play, snd_frame, snd_song, snd_stop
 .import esc_reset, esc_gana, esc_t, b_on
@@ -78,6 +79,7 @@ reset:
     jsr jug_init
     jsr snd_init
     jsr neb_init
+    jsr amb_ini
     lda #0
     sta demo
     sta ctr
@@ -109,6 +111,7 @@ bucle:
 @sinuart:
     jsr snd_frame
     jsr stars_frame
+    jsr amb_frame
     jsr input_read
     jsr fx_frame
     lda estado
@@ -124,6 +127,7 @@ tabla:
 
 ; ------------------------------------------------------------------ cambios
 .proc a_titulo
+    jsr amb_titulo
     jsr jefe_off
     jsr pw_limpia
     lda #0
@@ -210,6 +214,7 @@ tabla:
     jsr oam_clear
     jsr esc_hud
     jsr blanquea_texto
+    jsr amb_etapa           ; cada 4 etapas cambia el fondo
     lda en_stage            ; las etapas 5-8, 13-16... son de la segunda flota
     lsr
     lsr

@@ -127,3 +127,22 @@ atributo) y animar es reescribir 10×7 casillas en el VBLANK. Usa las paletas de
 Con jefe hay hasta 8 balas enemigas (las de más de 4 usan los sprites 40-43 del rayo).
 Memoria: código `$0800-$75FF`, variables `$7600-$7EFF`.
 La dificultad y el reparto de mejoras están en «Progresión».
+
+## Ambientes de fondo (uno por fase de 4 etapas; desde la 21 se repiten)
+
+| Etapas | Ambiente | Decorado (líneas 152-215) |
+|---|---|---|
+| 1-4 | Espacio profundo (el original) | ninguno |
+| 5-8 | Nebulosa roja | banco de gas que deriva y ondula |
+| 9-12 | Órbita planetaria | planeta que gira; estrellas lentas |
+| 13-16 | Tormenta de iones | nubes onduladas y relámpagos |
+| 17-20 | Núcleo galáctico | gas rojo, cielo que late, estrellas alargadas y rápidas |
+
+- Datos en `tools/ambientes.py` (van en `RAFAGA.GFX`, formato "RFG",3); motor en `amb.s`.
+  `tools/fondos.py` genera las maquetas de `docs/fondos_*`.
+- Con decorado las estrellas usan las filas 16-23 (periodo 64) y las filas 24-31 son el decorado.
+- 80 patrones (176-255 del banco 0), textura repetida cada 128 px, paleta de fondo 6; la
+  interrupción de línea cambia esa paleta en la línea 148 (arriba estrellas, abajo decorado).
+- `RAFAGA.GFX` no puede pasar de 30720 bytes (se sube a la placa por `$0800-$7FFF`); `gfx.py` lo
+  comprueba. Por eso los decorados que se repiten guardan sólo 16 columnas.
+- Cambio de ambiente: el decorado baja, las estrellas aceleran, el cielo se funde y el nuevo sube.

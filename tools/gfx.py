@@ -8,6 +8,7 @@ dibujar a mano 16 poses. Colores: 0 transparente, 1 sombra/contorno, 2 medio,
 """
 import math
 import os
+import ambientes
 import jefes
 import random
 import sys
@@ -661,11 +662,19 @@ def bloque_pal(out, nombre, lista):
 
 
 def archivo_sd(ruta):
-    """Cabecera de 16 ("RFG",2 y la posición de cada jefe), flota B y los seis jefes.
+    """Cabecera de 32 ("RFG",3, la posición de cada jefe y la de cada ambiente), flota B,
+    los seis jefes y los cuatro ambientes de fondo (ambientes.py).
     Jefe: 24 de paletas, 5 poses de 70 patrones + 70 atributos, largo de los patrones y patrones."""
     flota_b = bytes(FLOTA_B[0] + FLOTA_B[1][0] + FLOTA_B[1][1])
-    pos, bloques_j = 16 + len(flota_b), []
-    cab = bytearray(b"RFG\x02")
+    pos, bloques = 32 + len(flota_b), []
+    cab = bytearray(b"RFG\x03")
+
+    def pon(d):
+        nonlocal pos
+        cab.extend([pos & 255, pos >> 8])
+        pos += len(d)
+        bloques.append(bytes(d))
+
     for n in range(6):
         patrones, mapas, cols = jefes.datos(n)
         assert len(patrones) <= 256
@@ -674,12 +683,15 @@ def archivo_sd(ruta):
             d += bytes(idx) + bytes(p | 8 for p in pals)        # bit 3: banco 1
         pats = bytes(b for t in patrones for b in planos(t))
         d += bytes([len(pats) & 255, len(pats) >> 8]) + pats
-        cab += bytes([pos & 255, pos >> 8])
-        pos += len(d)
-        bloques_j.append(bytes(d))
-    assert len(cab) == 16
+        pon(d)
+    for k in range(1, 5):
+        pon(ambientes.datos(k, planos))
+    assert len(cab) == 24 and pos < 0x10000
+    cab += bytes(32 - len(cab))
+    total = len(cab) + len(flota_b) + sum(map(len, bloques))
+    assert total <= 0x7800, "RAFAGA.GFX no cabe en $0800-$7FFF: no se podría subir a la placa"
     os.makedirs("output", exist_ok=True)
-    open(ruta, "wb").write(bytes(cab) + flota_b + b"".join(bloques_j))
+    open(ruta, "wb").write(bytes(cab) + flota_b + b"".join(bloques))
 
 
 def main():

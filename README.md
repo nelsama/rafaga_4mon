@@ -42,6 +42,8 @@ Por NELSOFT.
 - **Etapas de desafío** (cada cuatro etapas): enemigos que cruzan sin disparar y puntaje por aciertos.
 - **Dificultad progresiva**: más enemigos en vuelo, balas más rápidas y mayor cadencia de disparo.
 - **Nave del jugador en 3D** (modelo de caras con luz), con **alabeo** al moverse a un lado u otro.
+- **Cinco ambientes de fondo**, uno cada 4 etapas: espacio profundo, nebulosa roja, órbita
+  planetaria, tormenta de iones y núcleo galáctico, con un salto animado entre ellos.
 - **Barrera**: burbuja que dura unos 4 s y absorbe balas y naves. Se gana una carga antes de cada jefe y con las cápsulas S (máx. 3).
 - **Explosiones**: bola de fuego gigante con esquirlas, destellos de pantalla y marcadores de puntos flotantes.
 - **Fondo**: nebulosa con degradado por interrupción de línea y campo de estrellas con paralaje.
@@ -125,6 +127,7 @@ Necesita `pyserial` y `xmodem` (`pip install pyserial xmodem`). Con `--no-run` s
 | `src/enemy.s` | Entradas, picadas, rayo tractor, balas enemigas, colisiones, explosiones, piloto de la demo |
 | `src/player.s` | Nave del jugador, alabeo, disparos y barrera |
 | `src/power.s`, `src/boss.s`, `src/fleet.s`, `src/sdgfx.s` | Cápsulas de mejora, jefes, flotas y lectura de `RAFAGA.GFX` |
+| `src/amb.s`, `tools/ambientes.py` | Ambientes de fondo por fase (maquetas: `python tools/fondos.py`) |
 | `tools/jefes.py` | Dibujo de los jefes (`python tools/jefes.py` genera la lámina de `docs/`) |
 | `src/form.s` | La formación como tiles del fondo y su «respiración» |
 | `src/stars.s`, `src/nebula.s` | Estrellas con paralaje y degradado del fondo |
@@ -156,8 +159,8 @@ Necesita `pyserial` y `xmodem` (`pip install pyserial xmodem`). Con `--no-run` s
 
 El código va de `$0800` a `$75FF` y las variables de `$7600` a `$7EFF`.
 
-**Dos archivos:** junto a `RAFAGA.BIN` hay que copiar `output/RAFAGA.GFX` (la segunda flota y los
-jefes) en la misma carpeta de la SD. Sin él el juego funciona, pero sin jefes y con una sola flota. La página cero del juego es
+**Dos archivos:** junto a `RAFAGA.BIN` hay que copiar `output/RAFAGA.GFX` (la segunda flota, los
+jefes y los ambientes de fondo) en la misma carpeta de la SD. Sin él el juego funciona, pero sin jefes, con una sola flota y sin cambios de fondo. La página cero del juego es
 `$28`-`$EF`. La RAM no se borra al arrancar: todo el estado se inicializa en el código.
 
 ## Estado
