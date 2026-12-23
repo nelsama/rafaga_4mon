@@ -370,6 +370,9 @@ tabla:
 .proc a_fin
     jsr jefe_off
     jsr pw_limpia
+    jsr bal_limpia          ; GAME OVER solo: ni balas ni naves ni explosiones
+    jsr eb_limpia
+    jsr oam_clear
     lda #1                  ; centrar la banda: se hace al empezar el VBLANK (bucle)
     sta ctr
     lda #ST_FIN
@@ -1064,7 +1067,6 @@ sin_naves:
     jmp @fin
 @ti: jsr a_titulo
 @fin:
-    jsr en_draw
     sta OAM_COMMIT
     jmp bucle
 .endproc
